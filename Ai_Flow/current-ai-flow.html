@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>JARVIS | Current AI Flow</title>
+  <style>
+    :root {
+      --bg: #07121d;
+      --panel: #102333;
+      --panel-2: #142b3d;
+      --line: #31506a;
+      --text: #edf6ff;
+      --muted: #b3c7d8;
+      --cyan: #70d9ed;
+      --green: #83e5bb;
+      --amber: #ffd38c;
+      --blue: #94baff;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      color: var(--text);
+      background: radial-gradient(circle at 15% 0%, #17364b 0, transparent 38%), var(--bg);
+      font: 16px/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    a { color: var(--cyan); }
+    a:focus-visible { outline: 3px solid var(--amber); outline-offset: 4px; }
+    .shell { width: min(1180px, 100%); margin: auto; padding: 38px 22px 70px; }
+    .eyebrow { margin: 0; color: var(--cyan); font-size: .77rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { margin: 9px 0 12px; font-size: clamp(2.2rem, 5vw, 4.2rem); line-height: 1.06; letter-spacing: -.035em; }
+    h2 { margin: 0 0 15px; font-size: clamp(1.35rem, 3vw, 1.8rem); }
+    h3 { margin: 0 0 7px; font-size: 1.08rem; }
+    p { margin: 0 0 10px; }
+    .lede { max-width: 760px; color: var(--muted); font-size: 1.12rem; }
+    .meta { display: flex; flex-wrap: wrap; gap: 9px; margin: 22px 0 34px; }
+    .pill, .tag {
+      display: inline-block;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: .75rem;
+      font-weight: 750;
+      letter-spacing: .03em;
+    }
+    .tag { padding: 3px 9px; }
+    .built { color: var(--green); border-color: #3b826c; background: #123d37; }
+    .configured { color: var(--blue); border-color: #526da5; background: #1a3154; }
+    .planned { color: var(--amber); border-color: #936e37; background: #3b2c1d; }
+    .card { background: linear-gradient(160deg, var(--panel-2), var(--panel)); border: 1px solid var(--line); border-radius: 18px; padding: 23px; }
+    .section { margin-top: 25px; }
+    .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 18px; }
+    .section-head p { color: var(--muted); }
+    .path { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; margin-top: 18px; }
+    .step { position: relative; min-height: 193px; padding: 20px; background: #0b1b2a; border: 1px solid var(--line); border-radius: 15px; }
+    .step:not(:last-child)::after { content: "→"; position: absolute; right: -19px; top: 44%; color: var(--cyan); font-size: 1.5rem; font-weight: 800; }
+    .number { color: var(--cyan); font-size: .76rem; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; }
+    .step h3 { margin-top: 12px; }
+    .step p { color: var(--muted); font-size: .9rem; }
+    .step .tag { margin-top: 8px; }
+    .rule { border-left: 4px solid var(--green); border-radius: 9px; background: #103b35; padding: 14px 18px; margin-top: 18px; }
+    .rule strong { display: block; margin-bottom: 3px; }
+    .two-col { display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; }
+    .flow-list { list-style: none; padding: 0; margin: 0; counter-reset: flow; }
+    .flow-list li { display: grid; grid-template-columns: 40px 1fr; gap: 10px; padding: 14px 0; border-top: 1px solid var(--line); }
+    .flow-list li:first-child { border-top: 0; padding-top: 0; }
+    .flow-list li::before { counter-increment: flow; content: counter(flow, decimal-leading-zero); color: var(--cyan); font-weight: 850; font-size: .8rem; padding-top: 3px; }
+    .flow-list strong { display: block; }
+    .flow-list span { color: var(--muted); font-size: .91rem; }
+    .branch { display: grid; gap: 12px; }
+    .branch-item { background: #0c1d2d; border: 1px solid var(--line); border-radius: 12px; padding: 15px; }
+    .branch-item p { color: var(--muted); font-size: .9rem; margin: 7px 0 0; }
+    .route { display: block; color: var(--cyan); font: .82rem/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; margin-top: 7px; }
+    .status-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .status-grid ul { margin: 12px 0 0; padding-left: 20px; color: var(--muted); font-size: .92rem; }
+    .status-grid li + li { margin-top: 8px; }
+    .status-grid .tag { margin-bottom: 12px; }
+    .note { color: var(--muted); font-size: .9rem; margin-top: 15px; }
+    footer { margin-top: 35px; border-top: 1px solid var(--line); padding-top: 18px; color: var(--muted); font-size: .85rem; }
+    @media (max-width: 920px) {
+      .path { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .step:nth-child(2)::after { display: none; }
+      .two-col { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 590px) {
+      .shell { padding: 26px 15px 50px; }
+      .path, .status-grid { grid-template-columns: 1fr; gap: 12px; }
+      .step { min-height: 0; }
+      .step:not(:last-child)::after { content: "↓"; right: 50%; top: auto; bottom: -23px; transform: translateX(50%); z-index: 1; }
+      .step:nth-child(2)::after { display: block; }
+    }
+    @media print {
+      :root { --bg: #fff; --panel: #fff; --panel-2: #fff; --line: #777; --text: #111; --muted: #333; --cyan: #005675; --green: #125b37; --amber: #704800; --blue: #234e96; }
+      body { background: #fff; }
+      .shell { padding: 0; }
+      .card, .step, .branch-item { break-inside: avoid; background: #fff; }
+      .rule { background: #fff; }
+    }
+  </style>
+</head>
+<body>
+<main class="shell">
+  <header>
+    <p class="eyebrow">JARVIS / implementation map / 30 November 2026</p>
+    <h1>Current AI flow</h1>
+    <p class="lede">Follow a request from an approved device to the model, the MCP tools, and the answer. Each status shows what the local code does today.</p>
+    <div class="meta" aria-label="Document notes">
+      <span class="pill">.NET 10 API</span>
+      <span class="pill">Gemma 4 is the selected model</span>
+      <span class="pill">NIM helps with development only</span>
+      <span class="pill">STE-style plain language</span>
+    </div>
+  </header>
+
+  <section class="card" aria-labelledby="map-title">
+    <div class="section-head">
+      <h2 id="map-title">The request path</h2>
+      <p>The gateway and MCP server are separate local processes.</p>
+    </div>
+    <div class="path">
+      <article class="step">
+        <span class="number">01 / Client</span>
+        <h3>Send a request</h3>
+        <p>The approved device sends text or WAV audio over HTTPS. It sends its client certificate.</p>
+        <span class="tag built">API path built</span>
+      </article>
+      <article class="step">
+        <span class="number">02 / Gateway</span>
+        <h3>Check access</h3>
+        <p>The .NET API checks the device and project. It limits requests for each project.</p>
+        <span class="tag built">Built</span>
+      </article>
+      <article class="step">
+        <span class="number">03 / Agent</span>
+        <h3>Choose an action</h3>
+        <p>The task service asks Gemma 4 for one action. It checks the action before it calls a tool.</p>
+        <span class="tag configured">Model needs a worker</span>
+      </article>
+      <article class="step">
+        <span class="number">04 / Result</span>
+        <h3>Save and reply</h3>
+        <p>The API saves task events. It returns text and, when configured, speech data.</p>
+        <span class="tag built">Local path built</span>
+      </article>
+    </div>
+    <div class="rule"><strong>The device rule</strong>Each project permits one approved certificate at a time. The VM administrator approves or revokes it with a local command. A request for a project without approval is denied.</div>
+  </section>
+
+  <section class="section two-col" aria-label="Detailed flow">
+    <article class="card">
+      <h2>Agent task: one step at a time</h2>
+      <ol class="flow-list">
+        <li><div><strong>Receive the task.</strong><span>The Tasks controller creates a task and stores its first event.</span><code class="route">POST /api/v1/projects/{project}/agent/tasks</code></div></li>
+        <li><div><strong>Ask the model.</strong><span>The model pool selects an available Ollama worker. Each worker has a request limit. The demo mode returns a fixed response.</span></div></li>
+        <li><div><strong>Check the action.</strong><span>The contract accepts an answer, an allowed read tool, or a request for approval. It rejects other tool names.</span></div></li>
+        <li><div><strong>Call an allowed tool.</strong><span>The gateway starts the .NET MCP server by stdio. The demo server can report health or sample jobs.</span></div></li>
+        <li><div><strong>Ask again, if needed.</strong><span>The task service gives the tool result to the model. It stops after five steps.</span></div></li>
+        <li><div><strong>Get approval for a write.</strong><span>The API stores the proposed summary and its hash. It waits for a decision tied to that payload.</span><code class="route">POST /api/v1/projects/{project}/approvals/{id}</code></div></li>
+        <li><div><strong>Finish the task.</strong><span>The demo submit tool records a simulated receipt. It does not send a job application.</span></div></li>
+      </ol>
+    </article>
+    <aside class="card">
+      <h2>Other API paths</h2>
+      <div class="branch">
+        <div class="branch-item"><strong>Text chat</strong><code class="route">POST /api/v1/projects/{project}/chat</code><p>This path sends text to the model pool. It does not run the task or MCP loop.</p></div>
+        <div class="branch-item"><strong>Voice task</strong><code class="route">POST /api/v1/projects/{project}/voice</code><p>The speech client sends WAV data to the configured STT service. The task flow then starts. The TTS service can make reply audio.</p></div>
+        <div class="branch-item"><strong>Task state</strong><code class="route">GET /api/v1/projects/{project}/agent/tasks/{id}</code><p>Read the saved task. The events route shows its recorded steps.</p></div>
+        <div class="branch-item"><strong>Worker health</strong><code class="route">GET /api/v1/projects/{project}/health</code><p>Read the selected model name and the current worker count. This is not a full deployment health check.</p></div>
+      </div>
+    </aside>
+  </section>
+
+  <section class="section" aria-labelledby="status-title">
+    <h2 id="status-title">Build status</h2>
+    <div class="status-grid">
+      <article class="card"><span class="tag built">Implemented locally</span><h3>Control and demo flow</h3><ul><li>Project device check and HTTPS client certificates</li><li>Project request limit and model worker selection</li><li>Task state, events, approvals, and demo MCP tools</li><li>Controllers for text, voice, tasks, and health</li></ul></article>
+      <article class="card"><span class="tag configured">Needs configuration or proof</span><h3>Real model and speech</h3><ul><li>Connect and benchmark a Gemma 4 Ollama worker</li><li>Connect an STT endpoint that accepts WAV</li><li>Expose the installed Supertonic TTS through a REST API</li><li>Run the full path on the VM and physical server</li></ul></article>
+      <article class="card"><span class="tag planned">Not in the current flow</span><h3>Later integrations</h3><ul><li>Move local SQLite data to VM PostgreSQL</li><li>Add live Gmail, job search, and external submission tools</li><li>Add a client app, RAG, and durable conversation context</li><li>Set up production services and measured capacity limits</li></ul></article>
+    </div>
+    <p class="note">The status describes inspected local code. It is not a claim that the VM deployment is complete. The NIM APIs are for code development; the runtime does not call them.</p>
+  </section>
+
+  <footer>
+    <p>Language note: This page uses short, direct technical sentences in the spirit of <a href="https://www.asd-ste100.org/about.html">ASD-STE100</a>. “About 70%” is a style target from the request, not a measured compliance score.</p>
+    <p>Source: the current <a href="../middleware/README.md">middleware guide</a>, API controllers, task service, model pool, and MCP demo tools.</p>
+  </footer>
+</main>
+</body>
+</html>

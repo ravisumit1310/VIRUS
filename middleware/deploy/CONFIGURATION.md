@@ -1,0 +1,51 @@
+# Deployment configuration map
+
+Use a single release artifact for the .NET gateway and MCP host. Keep configuration outside the artifact so the same build can run in staging and production. This map describes the current code and the settings needed for a future CI/CD workflow; it is not a deployed pipeline.
+
+## Where each setting belongs
+
+| Place | Values | Rule |
+|---|---|---|
+| CI variables | .NET SDK version, target runtime, artifact retention, deployment environment, VM host alias, release root, service name | Nonsecret build and deployment choices. |
+| CI secrets or short-lived identity | Tailscale deployment identity and SSH credential, if CI deploys directly | Scope access to this repository and the VM deployment service. Do not put the production client certificate in CI. |
+| VM environment file | HTTPS bind address, server certificate paths, model/STT/TTS addresses, model name, concurrency limits, MCP path, database location | Keep the file outside `/opt/jarvis/releases/`; protect it from other VM users. |
+| Project data store | One approved device certificate per project, task state, events, approvals, and audit | Device approval remains a VM-local administrative action. Do not turn it into a CI variable. |
+
+ASP.NET Core reads environment variables through its normal configuration provider. The local example is [`../.env.example`](../.env.example). This example file is not loaded automatically; the shell or `systemd` must supply its values. GitHub Actions variables and secrets are separate from the VM environment file.
+
+## Settings the current code reads
+
+| Setting | Purpose | Current behavior |
+|---|---|---|
+| `ASPNETCORE_URLS` | HTTPS listening address | Set this to a private VM interface. |
+| `ASPNETCORE_Kestrel__Certificates__Default__Path` / `ASPNETCORE_Kestrel__Certificates__Default__KeyPath` | Server TLS certificate and key | Required for HTTPS deployment. |
+| `JARVIS_MCP_DLL` | MCP server DLL path | The gateway launches it with `dotnet`. |
+| `JARVIS_TASK_DB_PATH` | Local task/device database path | **SQLite only** today; this is not a PostgreSQL connection string. |
+| `JARVIS_DEMO_MODE` | Fixed local demo responses | Use `1` for demo; omit or set `0` for real model calls. |
+| `JARVIS_MODEL_URLS` | Comma-separated Ollama worker origins | Multiple URLs enable worker selection and failover. |
+| `JARVIS_TEXT_MODEL` | Ollama model identifier | Defaults to `gemma4:e2b`; verify the installed identifier on the model host. |
+| `JARVIS_MODEL_CONCURRENCY` | In-flight calls per model worker | Default 1; allowed range 1–32. |
+| `JARVIS_PROJECT_CONCURRENCY` | In-flight API requests per project | Default 4; allowed range 1–128. This is one shared limit value for all projects. |
+| `JARVIS_PROJECT_QUEUE` | Waiting API requests per project | Default 8; allowed range 0–1024. |
+| `JARVIS_STT_URL` / `JARVIS_TTS_URL` | Speech service endpoints | The speech services must be deployed separately. |
+
+## Settings to add before production deployment
+
+1. `JARVIS_DB_CONNECTION`: a PostgreSQL connection setting after the SQLite store is replaced. Use a dedicated DB role. Keep its credential on the VM.
+2. `JARVIS_MCP_COMMAND`: the executable used to start MCP, if the VM should run a self-contained MCP publish instead of `dotnet`.
+3. Validated model and speech timeouts, model failure cooldown, and task step limit. Fail startup on invalid values rather than silently using a default.
+4. A real readiness check for PostgreSQL, the MCP host, and at least one model worker. The current `/health` route can say `ok` with zero workers.
+5. A durable background task worker before automated restarts can safely resume interrupted tasks.
+
+Keep these fixed in code: HTTPS client-certificate enforcement, project-scoped device approval, tool allowlists, approval before a write, and limits on configurable numeric values. A deployment variable must not disable these checks.
+
+## Release map
+
+```text
+CI: build + checks → publish gateway and MCP → versioned artifact
+VM staging: separate database + config → smoke test with staging device
+VM production: backup → compatible migration → switch release → restart → readiness check
+Failure: return to previous release; restore a database backup only with an explicit recovery plan
+```
+
+The project has no Git repository or GitHub workflow yet. The CI values above are a contract for that future workflow, not settings used by the current application.

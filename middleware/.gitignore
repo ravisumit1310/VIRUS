@@ -1,0 +1,7 @@
+bin/
+obj/
+*.sqlite3
+.env
+*.pem
+*.key
+*.pfx
