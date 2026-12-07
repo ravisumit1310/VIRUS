@@ -8,6 +8,10 @@ VIRUS is an experimental personal AI agent designed to extend beyond traditional
 
 The project focuses on building an efficient AI middleware layer capable of orchestrating multiple AI models, tools, services, and geographically distributed virtual machines through a unified architecture.
 
+## Current implementation and deployment
+
+The current local code contains a .NET 10 gateway, a separate .NET MCP tool host, and a demo agent task loop. See the [middleware guide](middleware/README.md) for the implemented API. The [CI/CD guide](middleware/deploy/README.md) maps the Ubuntu gateway release, staging setup, and automatic rollback/rebuild process. The workflows are not active on a VM until their GitHub variables, Tailscale identity, and VM service files are configured. The database code is still SQLite; PostgreSQL and live model/speech integration remain production work.
+
 ## Vision
 
 To build a persistent personal AI assistant that can understand its user's needs, adapt over time, and assist with everyday personal and professional activities with minimal manual intervention.

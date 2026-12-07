@@ -38,7 +38,7 @@ approved device certificate → HTTPS project gateway → per-project concurrenc
 
 ## Build
 
-Deployment settings and their current implementation status are mapped in [deploy/CONFIGURATION.md](deploy/CONFIGURATION.md).
+Deployment setup, CI/CD, rollback, and component targets are in [deploy/README.md](deploy/README.md). Current and planned settings are mapped in [deploy/CONFIGURATION.md](deploy/CONFIGURATION.md).
 
 From `middleware/`:
 

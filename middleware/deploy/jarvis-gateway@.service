@@ -1,0 +1,22 @@
+[Unit]
+Description=JARVIS gateway (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=jarvis
+Group=jarvis
+EnvironmentFile=/etc/jarvis/%i.env
+WorkingDirectory=/var/lib/jarvis/%i
+ExecStart=/usr/bin/dotnet /opt/jarvis/%i/current/gateway/Jarvis.Middleware.dll
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/jarvis/%i
+
+[Install]
+WantedBy=multi-user.target

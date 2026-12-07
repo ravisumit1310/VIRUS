@@ -1,6 +1,6 @@
 # Deployment configuration map
 
-Use a single release artifact for the .NET gateway and MCP host. Keep configuration outside the artifact so the same build can run in staging and production. This map describes the current code and the settings needed for a future CI/CD workflow; it is not a deployed pipeline.
+Use a single release artifact for the .NET gateway and MCP host. Keep configuration outside the artifact so the same build can run in staging and production. The workflow and VM setup are described in [README.md](README.md); no VM deployment has been performed.
 
 ## Where each setting belongs
 
@@ -48,4 +48,15 @@ VM production: backup → compatible migration → switch release → restart �
 Failure: return to previous release; restore a database backup only with an explicit recovery plan
 ```
 
-The project has no Git repository or GitHub workflow yet. The CI values above are a contract for that future workflow, not settings used by the current application.
+## Rollback and automatic rebuild
+
+Record the deployed commit SHA and artifact checksum for every release. Keep the last known working release on the VM.
+
+1. If a production smoke check fails, switch `current` back to the last known working artifact and restart the service. Do this before a new build so recovery does not wait for package restore or CI.
+2. Automatically start a CI job for that previous commit SHA. The job restores locked dependencies, runs checks, and publishes a fresh artifact. Keep the running artifact in place until this rebuild passes.
+3. Retain the last two working release directories on the VM. If the old artifact is missing, rollback stops; rebuild or restore that release before retrying.
+4. A source-code revert is different: it creates a new commit that undoes a change. The normal CI job builds that new commit before deployment.
+
+Use backward-compatible database migrations across at least the current and previous app releases. A code rollback alone does not undo a PostgreSQL schema change. Keep database backups and test restores separately.
+
+The repository has GitHub CI/CD workflows, but they need repository variables, a Tailscale identity, VM bootstrap, and a first successful staging run before deployment is active.

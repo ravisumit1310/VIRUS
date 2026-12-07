@@ -1,0 +1,138 @@
+name: Build and deploy JARVIS
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deployment environment
+        type: choice
+        options: [staging, production]
+        required: true
+      release_sha:
+        description: Commit on main to build and deploy (blank means current main)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_sha || github.sha }}
+          fetch-depth: 0
+      - name: Confirm release commit is on main
+        if: github.event_name == 'workflow_dispatch'
+        run: git merge-base --is-ancestor HEAD origin/main
+      - id: source
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build, check, and publish
+        run: bash middleware/deploy/build-release.sh "$RUNNER_TEMP/jarvis-release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-${{ steps.source.outputs.sha }}
+          path: |
+            ${{ runner.temp }}/jarvis-release/release.tar.gz
+            ${{ runner.temp }}/jarvis-release/release.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  deploy:
+    needs: build
+    if: (github.event_name == 'push' && vars.JARVIS_AUTO_STAGING == 'true') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: jarvis-${{ github.event_name == 'workflow_dispatch' && inputs.target || 'staging' }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check production gate
+        env:
+          DEPLOY_TARGET: ${{ inputs.target || 'staging' }}
+          PRODUCTION_READY: ${{ vars.JARVIS_PRODUCTION_READY }}
+        run: |
+          if [[ "$DEPLOY_TARGET" == production && "$PRODUCTION_READY" != true ]]; then
+            echo 'Production deployment is disabled until JARVIS_PRODUCTION_READY=true' >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: jarvis-${{ needs.build.outputs.sha }}
+          path: release
+      - uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ vars.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci
+      - name: Configure deployment SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.JARVIS_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.JARVIS_SSH_KNOWN_HOSTS }}
+        run: |
+          test -n "$DEPLOY_SSH_KEY"
+          test -n "$DEPLOY_KNOWN_HOSTS"
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+      - id: deploy
+        name: Copy release and activate on Ubuntu
+        env:
+          RELEASE_SHA: ${{ needs.build.outputs.sha }}
+          DEPLOY_TARGET: ${{ inputs.target || 'staging' }}
+          DEPLOY_HOST: ${{ vars.JARVIS_UBUNTU_HOST }}
+          DEPLOY_USER: ${{ vars.JARVIS_SSH_USER }}
+          UPLOAD_DIR: ${{ vars.JARVIS_UPLOAD_DIR }}
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_HOST" && test -n "$DEPLOY_USER" && test -n "$UPLOAD_DIR"
+          test "$(openssl dgst -sha256 -r release/release.tar.gz | awk '{print $1}')" = "$(cat release/release.tar.gz.sha256)"
+          cp release/release.tar.gz "$RUNNER_TEMP/$RELEASE_SHA.tar.gz"
+          cp release/release.tar.gz.sha256 "$RUNNER_TEMP/$RELEASE_SHA.tar.gz.sha256"
+          destination="$DEPLOY_USER@$DEPLOY_HOST"
+          scp -o StrictHostKeyChecking=yes "$RUNNER_TEMP/$RELEASE_SHA.tar.gz" "$RUNNER_TEMP/$RELEASE_SHA.tar.gz.sha256" "$destination:$UPLOAD_DIR/"
+          set +e
+          output=$(ssh -o StrictHostKeyChecking=yes "$destination" "sudo /usr/local/sbin/jarvis-release deploy '$DEPLOY_TARGET' '$RELEASE_SHA' '$UPLOAD_DIR/$RELEASE_SHA.tar.gz'" 2>&1)
+          result=$?
+          set -e
+          printf '%s\n' "$output"
+          rollback_sha=$(printf '%s\n' "$output" | sed -nE 's/^ROLLBACK_SHA=([0-9a-f]{40}|[0-9a-f]{64})$/\1/p' | tail -n 1)
+          printf 'rollback_sha=%s\n' "$rollback_sha" >> "$GITHUB_OUTPUT"
+          exit "$result"
+      - uses: actions/checkout@v4
+        if: failure() && steps.deploy.outputs.rollback_sha != ''
+        with:
+          ref: ${{ steps.deploy.outputs.rollback_sha }}
+      - uses: actions/setup-dotnet@v4
+        if: failure() && steps.deploy.outputs.rollback_sha != ''
+        with:
+          global-json-file: global.json
+      - id: rebuild
+        name: Rebuild previous commit after automatic rollback
+        if: failure() && steps.deploy.outputs.rollback_sha != ''
+        run: bash middleware/deploy/build-release.sh "$RUNNER_TEMP/rollback-rebuild"
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.rebuild.outcome == 'success'
+        with:
+          name: jarvis-rebuilt-${{ steps.deploy.outputs.rollback_sha }}
+          path: |
+            ${{ runner.temp }}/rollback-rebuild/release.tar.gz
+            ${{ runner.temp }}/rollback-rebuild/release.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 30

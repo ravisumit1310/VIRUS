@@ -1,0 +1,70 @@
+name: Roll back JARVIS
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deployment environment to restore
+        type: choice
+        options: [staging, production]
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: jarvis-${{ inputs.target }}
+      cancel-in-progress: false
+    steps:
+      - uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ vars.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci
+      - name: Configure deployment SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.JARVIS_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.JARVIS_SSH_KNOWN_HOSTS }}
+        run: |
+          test -n "$DEPLOY_SSH_KEY"
+          test -n "$DEPLOY_KNOWN_HOSTS"
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+      - id: restore
+        name: Restore previous working release
+        env:
+          DEPLOY_TARGET: ${{ inputs.target }}
+          DEPLOY_HOST: ${{ vars.JARVIS_UBUNTU_HOST }}
+          DEPLOY_USER: ${{ vars.JARVIS_SSH_USER }}
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_HOST" && test -n "$DEPLOY_USER"
+          output=$(ssh -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" "sudo /usr/local/sbin/jarvis-release rollback '$DEPLOY_TARGET'")
+          printf '%s\n' "$output"
+          rollback_sha=$(printf '%s\n' "$output" | sed -nE 's/^ROLLBACK_SHA=([0-9a-f]{40}|[0-9a-f]{64})$/\1/p' | tail -n 1)
+          test -n "$rollback_sha"
+          printf 'sha=%s\n' "$rollback_sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.restore.outputs.sha }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Rebuild and check restored commit
+        run: bash middleware/deploy/build-release.sh "$RUNNER_TEMP/rollback-rebuild"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-rebuilt-${{ steps.restore.outputs.sha }}
+          path: |
+            ${{ runner.temp }}/rollback-rebuild/release.tar.gz
+            ${{ runner.temp }}/rollback-rebuild/release.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 30
