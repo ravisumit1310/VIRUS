@@ -67,6 +67,19 @@ case $action in
         [[ $expected =~ ^[0-9a-f]{64}$ ]] || fail "invalid archive checksum"
         actual=$(openssl dgst -sha256 -r "$archive" | awk '{print $1}')
         [[ $actual == "$expected" ]] || fail "archive checksum mismatch"
+        python3 - "$archive" <<'PY' || fail "unsafe release archive"
+import pathlib
+import sys
+import tarfile
+
+with tarfile.open(sys.argv[1], "r:gz") as release:
+    for member in release:
+        path = pathlib.PurePosixPath(member.name)
+        if (path.is_absolute() or ".." in path.parts
+                or not path.parts or path.parts[0] not in {"gateway", "mcp"}
+                or not (member.isfile() or member.isdir())):
+            sys.exit(f"Unsafe archive member: {member.name}")
+PY
         mkdir -p "$root/releases"
         release="$root/releases/$sha"
         if [[ -d $release ]]; then

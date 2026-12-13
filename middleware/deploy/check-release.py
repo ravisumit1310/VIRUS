@@ -98,4 +98,19 @@ with tempfile.TemporaryDirectory(prefix="jarvis-release-check-") as temporary:
     assert result.returncode != 0 and "checksum mismatch" in result.stderr
     assert (root / "current").resolve().name == first
 
-print("Release activation, automatic rollback, manual rollback, and checksum checks passed.")
+    for sha, name, symlink in (("d" * 40, "../escape", False), ("e" * 40, "gateway/escape", True)):
+        archive = folder / f"{sha}.tar.gz"
+        with tarfile.open(archive, "w:gz") as tar:
+            info = tarfile.TarInfo(name)
+            if symlink:
+                info.type = tarfile.SYMTYPE
+                info.linkname = "/tmp"
+            tar.addfile(info, None if symlink else io.BytesIO())
+        archive.with_name(archive.name + ".sha256").write_text(
+            hashlib.sha256(archive.read_bytes()).hexdigest() + "\n"
+        )
+        result = release("stage", "staging", sha, str(archive))
+        assert result.returncode != 0 and "unsafe release archive" in result.stderr
+        assert not (root / "releases" / sha).exists()
+
+print("Release activation, rollback, checksum, and archive safety checks passed.")
