@@ -45,8 +45,12 @@ PY
 smoke() {
     local base=${JARVIS_SMOKE_URL%/}
     local route="$base/api/v1/projects/$JARVIS_SMOKE_PROJECT"
-    local health answer
-    health=$(curl --fail --silent --show-error --max-time 20 --cacert "$JARVIS_SMOKE_CA" --cert "$JARVIS_SMOKE_CERT" --key "$JARVIS_SMOKE_KEY" "$route/health") || return 1
+    local health='' answer
+    for _ in {1..20}; do
+        health=$(curl --fail --silent --show-error --max-time 3 --cacert "$JARVIS_SMOKE_CA" --cert "$JARVIS_SMOKE_CERT" --key "$JARVIS_SMOKE_KEY" "$route/health") && break
+        sleep 1
+    done
+    [[ -n $health ]] || return 1
     python3 -c 'import json,sys; data=json.load(sys.stdin); assert data["status"] == "ok"; assert sys.argv[1] == "0" or data["modelPool"]["available"] > 0' "$require_worker" <<< "$health" || return 1
     answer=$(curl --fail --silent --show-error --max-time 130 --cacert "$JARVIS_SMOKE_CA" --cert "$JARVIS_SMOKE_CERT" --key "$JARVIS_SMOKE_KEY" -H 'Content-Type: application/json' -d '{"message":"Reply with a short readiness confirmation."}' "$route/chat") || return 1
     python3 -c 'import json,sys; assert json.load(sys.stdin)["answer"]' <<< "$answer"
@@ -89,6 +93,7 @@ PY
             tar -xzf "$archive" -C "$incoming" --no-same-owner --no-same-permissions
             [[ -f $incoming/gateway/Jarvis.Middleware.dll && -f $incoming/mcp/Jarvis.Mcp.dll ]] || fail "archive is missing gateway or MCP"
             printf '%s\n' "$expected" > "$incoming/.artifact.sha256"
+            chmod 0755 "$incoming"
             mv "$incoming" "$release"
         fi
         if [[ $action == stage ]]; then

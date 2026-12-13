@@ -1,6 +1,6 @@
 # JARVIS CI/CD and VM deployment
 
-This repository now has [build/deploy](../../.github/workflows/pipeline.yml) and [rollback](../../.github/workflows/rollback.yml) workflows. They are ready to run after the GitHub variables, Tailscale identity, SSH access, and VM files below are configured. No VM deployment has been performed.
+This repository has [build/deploy](../../.github/workflows/pipeline.yml) and [rollback](../../.github/workflows/rollback.yml) workflows. Automatic staging deployment requires the GitHub variables, Tailscale identity, SSH access, and VM files below.
 
 ## Where each component runs
 
@@ -45,9 +45,11 @@ Set `JARVIS_SSH_KEY` as a GitHub Actions **secret**. Its public key belongs only
 
 Verify `dotnet --list-runtimes` includes ASP.NET Core 10 and .NET 10. Also verify Python 3, OpenSSL, `curl`, `tar`, `systemd`, Tailscale, and SSH. The MCP host currently starts through the `dotnet` executable.
 
-Create a `jarvis` service user, separate `/var/lib/jarvis/staging` and `/var/lib/jarvis/production` state directories, `/opt/jarvis/{staging,production}/releases`, and the configured upload directory. The service user must be able to read its TLS certificate/key and write only its state directory. The deployment script and `/etc/jarvis/deploy-*.env` must be root-owned and not writable by the deployment account.
+For staging, run `sudo bash middleware/deploy/bootstrap-staging.sh "$PWD"` from the repository root. It verifies the .NET runtime, creates the `jarvis` service user and `virus-deploy` upload account, installs the unit and release script, creates staging certificates, and enables the service without starting it. It preserves existing VM configuration and certificate files. The service user can read its TLS key and write its state directory; the deployment account can invoke only the staging deploy and rollback commands through `sudo`.
 
-Install these repository files on the VM:
+Production needs its own state directory, configuration, certificates, and readiness checks before its gate is enabled.
+
+The bootstrap script installs these repository files on the VM:
 
 ```text
 middleware/deploy/jarvis-gateway@.service → /etc/systemd/system/jarvis-gateway@.service

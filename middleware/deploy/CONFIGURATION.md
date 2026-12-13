@@ -1,6 +1,6 @@
 # Deployment configuration map
 
-Use a single release artifact for the .NET gateway and MCP host. Keep configuration outside the artifact so the same build can run in staging and production. The workflow and VM setup are described in [README.md](README.md); no VM deployment has been performed.
+Use a single release artifact for the .NET gateway and MCP host. Keep configuration outside the artifact so the same build can run in staging and production. The workflow and VM setup are described in [README.md](README.md).
 
 ## Where each setting belongs
 

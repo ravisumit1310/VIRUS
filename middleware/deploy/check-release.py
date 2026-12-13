@@ -4,6 +4,7 @@ import hashlib
 import io
 import os
 from pathlib import Path
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -75,15 +76,16 @@ with tempfile.TemporaryDirectory(prefix="jarvis-release-check-") as temporary:
     first_archive = archive_for(folder, first)
     staged = release("stage", "staging", first, str(first_archive))
     assert staged.returncode == 0 and f"STAGED_SHA={first}" in staged.stdout
+    assert stat.S_IMODE((root / "releases" / first).stat().st_mode) == 0o755
     assert not (root / "current").exists()
     for sha in (first, second):
-        result = release("deploy", "staging", sha, str(first_archive if sha == first else archive_for(folder, sha)))
+        result = release("deploy", "staging", sha, str(first_archive if sha == first else archive_for(folder, sha)), fail_call="1" if sha == first else "")
         assert result.returncode == 0, result.stderr
         assert (root / "current").resolve().name == sha
     assert (root / "previous").resolve().name == first
 
     third_archive = archive_for(folder, third)
-    result = release("deploy", "staging", third, str(third_archive), fail_call="5")
+    result = release("deploy", "staging", third, str(third_archive), fail_call="7")
     assert result.returncode == 42, result.stderr
     assert f"ROLLBACK_SHA={second}" in result.stdout
     assert (root / "current").resolve().name == second
