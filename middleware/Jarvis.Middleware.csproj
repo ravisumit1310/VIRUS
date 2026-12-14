@@ -11,5 +11,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="Checks/**/*.cs" />
+    <Content Remove="Checks/**" />
+    <None Remove="Checks/**" />
   </ItemGroup>
 </Project>

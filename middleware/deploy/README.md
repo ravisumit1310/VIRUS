@@ -22,6 +22,8 @@ The GitHub runner reaches **only the Ubuntu deployment SSH endpoint** through Ta
 3. Production deployment is manual and also requires `JARVIS_PRODUCTION_READY=true`. Leave this variable unset until the production gaps below are closed.
 4. A failed post-deploy check restores the prior compiled release immediately. The workflow then rebuilds the restored commit. **Roll back JARVIS** does the same on request.
 
+The build packages only published gateway and MCP files with stable archive metadata. Repeat builds of one commit must have the same checksum; the VM rejects a different archive under an existing commit SHA.
+
 The rollback rebuild produces a new checked artifact. It does not replace the running, known-working artifact. The VM keeps release directories; do not remove the last two working releases. Database schema changes must remain compatible with the prior app release.
 
 ## GitHub configuration
