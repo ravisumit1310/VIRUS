@@ -1,0 +1,168 @@
+# JARVIS | Lenovo Windows setup and handoff
+
+Open this file in Codex on the Lenovo. Give it this prompt.
+
+> Read LENOVO_SETUP.md and inspect this Windows machine. Carry out the Lenovo steps in order. Flag conflicts before changing anything. Preserve existing services and data. Let me handle administrator prompts, sign-in and passwords locally. Stop at any missing access boundary and finish independent local checks. Report measured results, exact versions, pending MI changes and rollback steps. Never print credentials or commit machine secrets.
+
+## What runs where
+
+| Machine | Role |
+| --- | --- |
+| Lenovo Windows, 16 GB RAM, RTX 4050 with 6 GB VRAM | Native Windows Ollama API for Gemma 4 and PostgreSQL for future application storage |
+| MI Ubuntu | .NET 10 gateway, project device certificates, concurrency, MCP, voice integration and all external AI calls |
+| HA Ubuntu | Planned public TLS passthrough for jarvis.aptitutor.in to MI only |
+| Mac | Development and administration |
+
+The first working path is MI → Lenovo → Gemma. Public DNS and HA are independent of this test. Keep the client API on MI. Lenovo hosts a private inference API. Ollama already implements the protocol in middleware/Services/ModelPool.cs. No extra web server is needed. Keep NIM for development only.
+
+## 1. Inventory before installation
+
+Use native Windows PowerShell. Run administrative steps in an elevated window. Record results locally. Missing commands on a fresh machine are expected.
+
+```powershell
+Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,FreePhysicalMemory
+Get-Volume -DriveLetter C | Select-Object SizeRemaining,Size
+Get-Command nvidia-smi,ollama,tailscale,psql -ErrorAction SilentlyContinue
+nvidia-smi
+Get-Service | Where-Object Name -Match 'ollama|postgres|tailscale'
+Get-NetTCPConnection -State Listen | Where-Object LocalPort -In 11434,5432
+```
+
+If the NVIDIA GPU is missing, fix its Windows driver before benchmarking. Identify existing listeners and data directories before installing anything. Reuse healthy installations. Back up existing configuration before edits. Check disk space for weights, database growth and backups. Keep Windows awake on AC power and verify the lid setting and ventilation.
+
+## 2. Run Gemma locally
+
+Use the [official Windows package](https://docs.ollama.com/windows). For unattended boot use the standalone amd64 ZIP with its GPU libraries in a protected folder and a Windows service wrapper such as NSSM. With the wrapper installed, run `nssm install JarvisOllama`. Set the application to the extracted ollama.exe, startup directory to its folder and arguments to `serve`. Select automatic startup and a dedicated non-admin service account. Grant it read and execute on the binaries and write access to its model directory. Set these values in the service environment. Keep one Ollama server running. The desktop tray app can conflict on the same port.
+
+```ini
+OLLAMA_HOST=127.0.0.1:11434
+OLLAMA_MODELS=C:\ProgramData\Jarvis\Models
+OLLAMA_CONTEXT_LENGTH=2048
+OLLAMA_NUM_PARALLEL=1
+OLLAMA_MAX_LOADED_MODELS=1
+OLLAMA_NO_CLOUD=1
+```
+
+Start the service with `Start-Service JarvisOllama`. Open PowerShell in the extracted folder. Use the explicit [4.6 GB quantized model](https://ollama.com/library/gemma4/tags) to leave some GPU memory for context. Download size does not guarantee full GPU residency.
+
+```powershell
+$env:OLLAMA_HOST = '127.0.0.1:11434'
+$model = 'gemma4:e2b-it-q4_K_M'
+.\ollama.exe pull $model
+if ($LASTEXITCODE -ne 0) { throw 'Model pull failed' }
+.\ollama.exe list
+$body = @{model=$model;stream=$false;messages=@(@{role='user';content='Reply with OK only.'})} | ConvertTo-Json -Depth 5
+$timer = [Diagnostics.Stopwatch]::StartNew()
+$r = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:11434/api/chat -ContentType application/json -Body $body -TimeoutSec 180
+if (!$r.done -or [string]::IsNullOrWhiteSpace($r.message.content)) { throw 'No completed model response' }
+$r.message.content
+$timer.Elapsed
+.\ollama.exe ps
+nvidia-smi
+```
+
+Repeat the request while warm. Record both times, model ID, GPU usage and available RAM. If performance is poor, inspect CPU offload and other GPU users first. Test longer agent prompts before raising context or concurrency.
+
+## 3. Prepare the database locally
+
+Install [PostgreSQL 18 for Windows](https://www.postgresql.org/download/windows/) with command line tools and automatic service startup on port 5432 if free. Store the administrator password in a password manager. Keep listen_addresses limited to localhost. Check the actual paths with SHOW. Run SQL Shell (psql) as postgres against the postgres database. For an existing cluster inspect roles and databases first and skip existing objects after checking ownership.
+
+```sql
+SHOW config_file;
+SHOW hba_file;
+SHOW listen_addresses;
+SELECT rolname FROM pg_roles WHERE rolname LIKE 'jarvis%';
+SELECT datname FROM pg_database WHERE datname = 'jarvis';
+```
+
+For a fresh database run the following in psql. Enter a unique runtime password at the prompt.
+
+```sql
+\set ON_ERROR_STOP on
+SET password_encryption = 'scram-sha-256';
+CREATE ROLE jarvis_owner NOLOGIN;
+CREATE ROLE jarvis_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+\password jarvis_app
+CREATE DATABASE jarvis OWNER jarvis_owner;
+REVOKE ALL ON DATABASE jarvis FROM PUBLIC;
+GRANT CONNECT ON DATABASE jarvis TO jarvis_app;
+\connect jarvis
+CREATE SCHEMA jarvis AUTHORIZATION jarvis_owner;
+GRANT USAGE ON SCHEMA jarvis TO jarvis_app;
+ALTER ROLE jarvis_app IN DATABASE jarvis SET search_path = jarvis;
+ALTER DEFAULT PRIVILEGES FOR ROLE jarvis_owner IN SCHEMA jarvis
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO jarvis_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE jarvis_owner IN SCHEMA jarvis
+  GRANT USAGE, SELECT ON SEQUENCES TO jarvis_app;
+```
+
+Run migrations as jarvis_owner via an authorized migration session using SET ROLE. The runtime login must never own the schema. Review [pg_hba.conf](https://www.postgresql.org/docs/18/auth-pg-hba-conf.html). Require scram-sha-256 for jarvis_app on 127.0.0.1/32 and ::1/128 before any broader matching rules. Reload after editing with SELECT pg_reload_conf(). Check pg_hba_file_rules for errors. Verify an incorrect password fails and a correct password succeeds.
+
+```powershell
+$pg = 'C:\Program Files\PostgreSQL\18\bin'
+& "$pg\psql.exe" -h 127.0.0.1 -U jarvis_app -d jarvis -W -c "SELECT current_user, current_database(), has_schema_privilege('jarvis','CREATE');"
+```
+
+Expect jarvis_app, jarvis and false. Before real data arrives schedule encrypted daily pg_dump custom format backups off the laptop. Restore a dump into a disposable database with pg_restore --exit-on-error and check row counts. Record the last successful restore.
+
+## 4. Connect only MI through Tailscale
+
+Install [Tailscale for Windows](https://tailscale.com/download/windows), sign in to the MI tailnet and enable unattended mode. Record the result of `tailscale ip -4`. Confirm MI still owns 100.110.80.26 in the admin console. Review `tailscale serve status` first.
+
+Add this object to the existing grants array after substituting the actual Lenovo Tailscale address. Preserve existing SSH and CI rules. Grants are additive. Remove conflicting broad access to these ports before enabling forwarding. Test MI allow and HA, Mac and CI deny in the policy editor. Ollama also exposes model management routes, so only trusted MI should reach it.
+
+```json
+{"src":["100.110.80.26"],"dst":["<LENOVO_TAILSCALE_IPV4>"],"ip":["tcp:11434"]}
+```
+
+After policy verification use [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve) on Lenovo. Leave router forwarding and public firewall ports closed. Never use Funnel here.
+
+```powershell
+tailscale serve --bg --tcp=11434 tcp://127.0.0.1:11434
+tailscale serve status
+```
+
+From MI Ubuntu substitute the address and verify the actual response.
+
+```bash
+LENOVO_IP='<LENOVO_TAILSCALE_IPV4>'
+curl -fsS --max-time 180 "http://$LENOVO_IP:11434/api/chat" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"gemma4:e2b-it-q4_K_M","stream":false,"messages":[{"role":"user","content":"Reply with OK only."}]}'
+```
+
+Require a completed response with nonempty message.content. Verify a disallowed device cannot connect. Tailscale encrypts the private hop. Enable database forwarding only when MI needs the database. First add tcp:5432 to the same restricted grant and repeat policy checks. Serve proxies to loopback, so PostgreSQL sees a local peer. Never allow trust authentication for this route.
+
+```powershell
+tailscale serve --bg --tcp=5432 tcp://127.0.0.1:5432
+tailscale serve status
+```
+
+From MI with the PostgreSQL client installed run `psql -h "$LENOVO_IP" -U jarvis_app -d jarvis -W -c 'SELECT current_user, current_database();'`. Keep credentials outside Git and logs.
+
+## 5. Switch MI staging to real inference
+
+On MI back up /etc/jarvis/staging.env securely. Confirm the active unit reads that file. Replace the placeholder and update these keys once in the file.
+
+```ini
+JARVIS_MODEL_URLS=http://<LENOVO_TAILSCALE_IPV4>:11434
+JARVIS_TEXT_MODEL=gemma4:e2b-it-q4_K_M
+JARVIS_MODEL_CONCURRENCY=1
+JARVIS_DEMO_MODE=0
+```
+
+Restart with `sudo systemctl restart jarvis-gateway@staging`. Verify service state and run the existing authenticated health and chat checks using the deployment-smoke project on MI. Confirm inference appears on Lenovo. Test an agent proposal separately from chat. Confirm unapproved devices fail and write actions still require approval. Reboot Lenovo in a maintenance window and repeat the private tests before anyone signs in.
+
+## 6. Database cutover is a separate code change
+
+The current middleware/Data/Store.cs uses Microsoft.Data.Sqlite. Keep JARVIS_TASK_DB_PATH pointing to the existing SQLite file. A PostgreSQL URL there would be interpreted as a file path.
+
+Implement a PostgreSQL provider with Npgsql and versioned migrations in the .NET repository. Test against a disposable PostgreSQL instance in CI. Preserve device fingerprints, one device per project, revocations, tasks, approvals, event ordering and transaction behavior. Pause writes, back up SQLite, import into PostgreSQL, compare counts and authorization results, then switch staging using protected MI configuration. Keep writes paused until rollback checks pass. Reconcile any new writes before reverting to SQLite.
+
+GitHub Actions currently deploys the MI release. Keep weights, passwords and live data outside artifacts. Version future Windows setup scripts and migration files separately. Record the model digest before upgrades.
+
+## Recovery and handoff
+
+Restore MI's saved environment and restart staging if inference fails. Disable only the Serve routes created here with `tailscale serve --tcp=11434 off` and `tailscale serve --tcp=5432 off` as applicable. Remove only the corresponding grants. Preserve database files and model downloads.
+
+Return a short report covering Windows and driver versions, service names, model tag and ID, cold and warm latency, GPU residency, PostgreSQL login and restore results, MI connectivity, denied access checks, reboot survival and pending work. Mark untested items explicitly. Exclude passwords, tokens and private keys.

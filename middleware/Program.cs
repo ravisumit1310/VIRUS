@@ -20,7 +20,13 @@ builder.WebHost.ConfigureKestrel(options => options.ConfigureHttpsDefaults(https
         && store.AnyDeviceAllowed(DeviceCertificate.Fingerprint(certificate));
 }));
 builder.Services.AddControllers();
-builder.Services.AddHttpClient<ModelPool>(client => client.Timeout = TimeSpan.FromSeconds(120));
+builder.Services.AddHttpClient("models", client => client.Timeout = Timeout.InfiniteTimeSpan)
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false, UseCookies = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+    });
+builder.Services.AddSingleton(sp => new ModelPool(sp.GetRequiredService<IHttpClientFactory>().CreateClient("models"), builder.Configuration));
+builder.Services.AddSingleton<ProviderRouter>();
 builder.Services.AddHttpClient<Speech>(client => client.Timeout = TimeSpan.FromSeconds(120));
 builder.Services.AddSingleton<McpTools>();
 builder.Services.AddSingleton(store);
@@ -36,6 +42,7 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+_ = app.Services.GetRequiredService<ProviderRouter>();
 app.UseRouting();
 app.UseMiddleware<DeviceAuthorizationMiddleware>();
 app.UseRateLimiter();

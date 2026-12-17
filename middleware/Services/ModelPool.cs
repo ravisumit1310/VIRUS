@@ -13,6 +13,8 @@ public sealed class ModelPool
         public DateTimeOffset UnhealthyUntil;
     }
 
+    public string Model => _config["JARVIS_TEXT_MODEL"] ?? "gemma4:e2b";
+    private readonly RequestBudget _budget;
     private readonly HttpClient _http;
     private readonly IConfiguration _config;
     private readonly Worker[] _workers;
@@ -20,6 +22,8 @@ public sealed class ModelPool
     public ModelPool(HttpClient http, IConfiguration config)
     {
         _http = http;
+        _http.Timeout = TimeSpan.FromSeconds(config.GetValue("JARVIS_MODEL_TIMEOUT_SECONDS", 120));
+        _budget = new RequestBudget(config.GetValue("JARVIS_MODEL_RPM", 0));
         _config = config;
         var urls = (config["JARVIS_MODEL_URLS"] ?? config["JARVIS_OLLAMA_URL"] ?? "")
             .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
@@ -27,7 +31,7 @@ public sealed class ModelPool
         _workers = urls.Select(url => new Worker(url, limit)).ToArray();
     }
 
-    public async Task<string> Chat(string message, CancellationToken ct)
+    public async Task<string> Chat(string message, CancellationToken ct, bool agent = false)
     {
         if (_config["JARVIS_DEMO_MODE"] == "1")
             return message.Contains("Verified results: []")
@@ -42,17 +46,26 @@ public sealed class ModelPool
             Interlocked.Increment(ref worker.InFlight);
             try
             {
-                using var response = await _http.PostAsJsonAsync($"{worker.Url}/api/chat", new
+                _budget.Start();
+                var body = new Dictionary<string, object>
                 {
-                    model = _config["JARVIS_TEXT_MODEL"] ?? "gemma4:e2b",
-                    messages = new[] { new { role = "user", content = message } },
-                    stream = false
-                }, ct);
+                    ["model"] = Model,
+                    ["messages"] = new[] { new { role = "user", content = message } },
+                    ["stream"] = false
+                };
+                if (agent)
+                {
+                    body["format"] = "json";
+                    body["think"] = _config.GetValue("JARVIS_AGENT_THINK", false);
+                }
+                using var response = await _http.PostAsJsonAsync($"{worker.Url}/api/chat", body, ct);
                 response.EnsureSuccessStatusCode();
                 using var json = await response.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: ct);
                 return json?.RootElement.GetProperty("message").GetProperty("content").GetString() ?? throw new InvalidOperationException("Empty model response");
             }
-            catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException)
+            catch (CapacityException) { throw; }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { lastFailure = new HttpRequestException("Model timeout"); }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException or KeyNotFoundException)
             {
                 worker.UnhealthyUntil = DateTimeOffset.UtcNow.AddSeconds(15);
                 lastFailure = ex;

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>JARVIS deployment pipeline — how it works</title>
+  <style>
+    :root{--bg:#08111f;--panel:#101e30;--panel2:#13243a;--ink:#eef5ff;--muted:#b8c8da;--line:#30445f;--blue:#76baff;--mint:#83e6bf;--amber:#ffd38a;--red:#ffaca9}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(circle at 7% 0%,#183a57,transparent 30%),radial-gradient(circle at 95% 18%,#172b47,transparent 27%),var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    a{color:var(--blue)}a:focus-visible,summary:focus-visible{outline:3px solid var(--amber);outline-offset:4px}code,pre{font:0.88em/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}code{overflow-wrap:anywhere}h1,h2,h3{line-height:1.15}h1{font-size:clamp(2.35rem,5vw,4.4rem);letter-spacing:-.045em;margin:12px 0}h2{font-size:clamp(1.5rem,3vw,2.15rem);margin:0 0 15px}h3{font-size:1.1rem;margin:0 0 8px}p{margin:0 0 12px}.wrap{width:min(1200px,100%);margin:auto;padding:35px 22px 80px}.kicker{font-size:.78rem;letter-spacing:.15em;text-transform:uppercase;color:var(--mint);font-weight:800}.lead{font-size:1.15rem;color:var(--muted);max-width:850px}.topnav{display:flex;flex-wrap:wrap;gap:8px;margin:23px 0 32px}.topnav a,.pill{display:inline-block;padding:7px 12px;border:1px solid var(--line);border-radius:999px;text-decoration:none;font-size:.83rem;font-weight:700}.topnav a:hover{background:var(--panel2)}.pill{padding:4px 10px}.ok{color:var(--mint);border-color:#347f68;background:#103a33}.pending{color:var(--amber);border-color:#927445;background:#3b2f1e}.notyet{color:var(--red);border-color:#874f57;background:#39202b}.section{margin-top:42px}.card{background:linear-gradient(150deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:18px;padding:23px}.hero{display:grid;grid-template-columns:1.3fr .7fr;gap:16px;margin-top:24px}.hero .card{min-height:170px}.big{font-size:1.35rem;line-height:1.4}.muted,.fine{color:var(--muted)}.fine{font-size:.89rem}.statusline{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:20px}.flow article{position:relative;background:#0b1b2b;border:1px solid var(--line);border-radius:15px;padding:19px;min-height:205px}.flow article:not(:last-child):after{content:"→";position:absolute;right:-12px;top:46%;z-index:1;color:var(--mint);font-size:1.5rem;font-weight:900}.num{font-size:.78rem;letter-spacing:.1em;font-weight:800;color:var(--mint)}.flow p{font-size:.91rem;color:var(--muted)}.where{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.where .card{min-height:258px}.where ul{margin:10px 0 0;padding-left:20px;color:var(--muted)}li+li{margin-top:7px}.arrow-note{margin-top:16px;padding:13px 17px;border-left:4px solid var(--mint);background:#10352e;border-radius:8px}.steps{list-style:none;padding:0;margin:0;display:grid;gap:12px;counter-reset:item}.steps li{counter-increment:item;display:grid;grid-template-columns:38px 1fr;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:17px}.steps li:before{content:counter(item,decimal-leading-zero);color:var(--mint);font-weight:900}.steps strong{display:block}.steps span{color:var(--muted)}.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}.tree{background:#071321;color:#ddedff;border:1px solid var(--line);border-radius:12px;padding:19px;overflow:auto;white-space:pre}.table-wrap{overflow:auto}.data{width:100%;border-collapse:collapse;min-width:680px}.data th,.data td{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:13px 12px}.data th{color:var(--mint);font-size:.8rem;letter-spacing:.08em;text-transform:uppercase}.data td:first-child{font-weight:700}.question{border:1px solid var(--line);border-radius:11px;background:var(--panel);margin:9px 0}.question summary{cursor:pointer;padding:15px 18px;font-weight:750}.question p{padding:0 18px 17px;margin:0;color:var(--muted)}.question[open] summary{color:var(--mint)}.callout{border-left:4px solid var(--amber);background:#392b1d;padding:16px 19px;border-radius:9px}.sources{columns:2;list-style:none;padding:0}.sources li{break-inside:avoid;margin:0 0 10px}.sources code{display:block;color:var(--muted);font-size:.82rem}footer{border-top:1px solid var(--line);margin-top:45px;padding-top:18px;color:var(--muted);font-size:.84rem}
+    @media(max-width:900px){.hero,.cols{grid-template-columns:1fr}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.flow article:nth-child(2):after{display:none}.where{grid-template-columns:1fr}}
+    @media(max-width:600px){.wrap{padding:25px 15px 55px}.flow{grid-template-columns:1fr;gap:18px}.flow article{min-height:0}.flow article:not(:last-child):after,.flow article:nth-child(2):after{display:block;content:"↓";right:50%;top:auto;bottom:-24px;transform:translateX(50%)}.sources{columns:1}}
+    @media print{body{background:#fff;color:#111}.card,.flow article,.steps li,.question,.tree{background:#fff;color:#111;break-inside:avoid}.muted,.fine,.flow p,.steps span,.question p,.where ul,footer{color:#333}a{color:#064a79}.topnav{display:none}.section{margin-top:25px}}
+  </style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <div class="kicker">JARVIS / VIRUS · deployment guide · 14 December 2026</div>
+    <h1>From <code>git push</code> to the running VM</h1>
+    <p class="lead">This page shows what builds the code, what crosses the network, what is installed on each machine, and how a release starts or rolls back. It describes the staging pipeline that we tested.</p>
+    <nav class="topnav" aria-label="Page sections"><a href="#map">One-minute map</a><a href="#machines">Three machines</a><a href="#sequence">Exact sequence</a><a href="#artifact">What deploys</a><a href="#vm">VM setup</a><a href="#rollback">Rollback</a><a href="#status">Current status</a></nav>
+  </header>
+
+  <section class="hero" aria-label="Main answers">
+    <div class="card"><span class="kicker">Who builds it?</span><p class="big">A temporary <strong>GitHub Actions Ubuntu runner</strong> checks out the pushed commit, installs the pinned .NET SDK, runs the checks, and publishes the two .NET applications.</p><p class="fine">Git stores and transfers source. Git itself does not compile the code.</p></div>
+    <div class="card"><span class="kicker">What runs on the VM?</span><p class="big">The <strong>.NET gateway</strong> runs as a systemd service. It starts the packaged <strong>MCP host</strong> when a tool call needs it.</p><p class="fine">The VM needs the .NET 10 runtime. The GitHub runner needs the SDK.</p></div>
+  </section>
+
+  <section id="map" class="section" aria-labelledby="map-title">
+    <h2 id="map-title">The one-minute map</h2>
+    <div class="flow">
+      <article><div class="num">01 · Your Mac</div><h3>Push source</h3><p>You edit the repository and push a commit to <code>main</code>. GitHub sees the push event.</p><span class="pill ok">Source only</span></article>
+      <article><div class="num">02 · GitHub runner</div><h3>Build release</h3><p>The workflow gets the commit, restores locked packages, builds, checks, publishes, and makes a checksum-protected archive.</p><span class="pill ok">Temporary machine</span></article>
+      <article><div class="num">03 · Private connection</div><h3>Send artifact</h3><p>The runner joins Tailscale with OIDC, then uses SSH and SCP to send the archive to the MI VM.</p><span class="pill ok">SSH port only</span></article>
+      <article><div class="num">04 · MI VM</div><h3>Activate</h3><p>The VM checks the archive, extracts it to a commit folder, changes <code>current</code>, restarts systemd, and tests the API.</p><span class="pill ok">Staging tested</span></article>
+    </div>
+    <div class="arrow-note"><strong>The important split:</strong> the repository checkout on the VM is not the deployment source. The workflow sends a compiled release archive from GitHub. A <code>git pull</code> on the VM only updates its source checkout; it does not start the service.</div>
+  </section>
+
+  <section id="machines" class="section" aria-labelledby="machines-title">
+    <h2 id="machines-title">Where the work happens</h2>
+    <div class="where">
+      <article class="card"><div class="kicker">Your Mac · development</div><h3>Local repository</h3><ul><li>Contains source, YAML, deployment scripts, and this guide.</li><li>You commit and push from here.</li><li>We ran local build checks while fixing repeat release packaging.</li><li>It does not need to stay online after the push.</li></ul></article>
+      <article class="card"><div class="kicker">GitHub · CI runner</div><h3>Fresh build machine</h3><ul><li><code>ubuntu-latest</code> starts for each workflow run.</li><li><code>actions/checkout@v4</code> copies the selected commit.</li><li><code>actions/setup-dotnet@v4</code> installs SDK <code>10.0.401</code> from <code>global.json</code>.</li><li>The runner builds and uploads a release artifact, then disappears.</li></ul></article>
+      <article class="card"><div class="kicker">MI VM · staging runtime</div><h3>Long-running service</h3><ul><li>Has ASP.NET Core / .NET 10 runtime, SSH, Tailscale, Python, OpenSSL, curl, tar, and systemd.</li><li>Has a one-time bootstrap: accounts, release script, service unit, environment files, and TLS certificates.</li><li>Stores compiled releases and the staging SQLite database.</li><li>Runs the current gateway; the gateway starts MCP by stdio.</li></ul></article>
+    </div>
+  </section>
+
+  <section id="sequence" class="section" aria-labelledby="sequence-title">
+    <h2 id="sequence-title">What the YAML does, in order</h2>
+    <ol class="steps">
+      <li><div><strong>Trigger</strong><span>A pull request or push to <code>main</code> starts the build. A manual <em>Run workflow</em> can choose staging or production and a commit on <code>main</code>.</span></div></li>
+      <li><div><strong>Checkout and SDK</strong><span>GitHub creates an Ubuntu runner, checks out the commit, and installs the exact .NET SDK version. Locked NuGet package files keep dependencies controlled.</span></div></li>
+      <li><div><strong>Build and checks</strong><span><code>build-release.sh</code> restores packages, builds the gateway and MCP, runs the .NET behavior checks and Python release checks, then publishes both apps.</span></div></li>
+      <li><div><strong>Package</strong><span><code>package_release.py</code> creates <code>release.tar.gz</code> and <code>release.tar.gz.sha256</code>. Stable timestamps and ordering make repeat builds of the same commit produce the same checksum.</span></div></li>
+      <li><div><strong>Deploy gate</strong><span>On a push, the deploy job runs only if repository variable <code>JARVIS_AUTO_STAGING=true</code>. A manual workflow dispatch runs the deploy job for its selected target. Production also needs <code>JARVIS_PRODUCTION_READY=true</code>.</span></div></li>
+      <li><div><strong>Private access</strong><span>The runner receives a short-lived Tailscale identity through GitHub OIDC. <code>tag:ci</code> can reach the MI VM on TCP port 22. The SSH private key is a GitHub secret; the VM host key and address are repository variables.</span></div></li>
+      <li><div><strong>Copy and activate</strong><span>The runner verifies the checksum and sends the archive by SCP to <code>/home/virus-deploy/jarvis-inbox</code>. It asks the VM, by SSH, to run the installed root-owned release script.</span></div></li>
+      <li><div><strong>Health check</strong><span>The script restarts <code>jarvis-gateway@staging</code> and calls the HTTPS health and chat routes with the VM's approved <code>deployment-smoke</code> device certificate. It reports <code>ACTIVE_SHA</code> after success.</span></div></li>
+    </ol>
+  </section>
+
+  <section id="artifact" class="section" aria-labelledby="artifact-title">
+    <h2 id="artifact-title">Which part gets deployed?</h2>
+    <div class="cols">
+      <div class="card"><h3>The uploaded artifact</h3><pre class="tree">release.tar.gz
+├── gateway/
+│   ├── Jarvis.Middleware.dll
+│   ├── Jarvis.Flow.dll
+│   └── runtime dependencies
+└── mcp/
+    ├── Jarvis.Mcp.dll
+    └── runtime dependencies
+
+release.tar.gz.sha256</pre><p class="fine">The tree shows the main files. <code>dotnet publish</code> adds dependency files and other output to each folder. The archive does not include the whole Git checkout, the .NET SDK, model weights, database, or VM secrets.</p></div>
+      <div class="card"><h3>The VM release layout</h3><pre class="tree">/opt/jarvis/staging/
+├── releases/
+│   ├── 808954be.../
+│   └── 7e68fe8f.../
+├── current  → releases/7e68fe8f.../
+└── previous → earlier working release
+
+/var/lib/jarvis/staging/tasks.sqlite3
+/etc/jarvis/staging.env
+/etc/jarvis/tls/</pre><p class="fine">The service runs <code>/opt/jarvis/staging/current/gateway/Jarvis.Middleware.dll</code>. The gateway reads <code>JARVIS_MCP_DLL</code> and launches the MCP DLL through <code>dotnet</code> when needed. The database and configuration stay outside versioned releases.</p></div>
+    </div>
+  </section>
+
+  <section id="vm" class="section" aria-labelledby="vm-title">
+    <h2 id="vm-title">Yes, we installed and configured things on the VM</h2>
+    <div class="table-wrap card"><table class="data"><thead><tr><th>VM item</th><th>Why it exists</th><th>When it was created</th></tr></thead><tbody>
+      <tr><td>.NET 10 runtime</td><td>Runs the published gateway and MCP DLLs. The VM does not need the SDK to run this release.</td><td>Present before the staging bootstrap.</td></tr>
+      <tr><td><code>jarvis</code> user</td><td>Runs the gateway with limited file access.</td><td>One-time bootstrap.</td></tr>
+      <tr><td><code>virus-deploy</code> user</td><td>Receives archives over SSH. Its <code>sudo</code> rule allows only staging deploy and rollback commands.</td><td>One-time bootstrap and SSH setup.</td></tr>
+      <tr><td><code>/usr/local/sbin/jarvis-release</code></td><td>Validates checksum and archive paths, switches the active release, restarts the service, tests it, and rolls back on failure.</td><td>One-time install; later updated to fix permissions and startup timing.</td></tr>
+      <tr><td><code>jarvis-gateway@staging.service</code></td><td>Starts the gateway at boot and restarts it on process failure.</td><td>One-time systemd install and enable.</td></tr>
+      <tr><td><code>/etc/jarvis/*.env</code> and TLS files</td><td>Hold VM runtime settings, HTTPS certificate, and the staging smoke certificate. CI artifacts do not overwrite them.</td><td>One-time bootstrap; settings can be changed on the VM.</td></tr>
+    </tbody></table></div>
+    <p class="fine">We also configured Tailscale access and the VM SSH account. GitHub Actions does not install a new .NET SDK or reinstall these VM files on every deployment; it sends and activates a new release archive.</p>
+  </section>
+
+  <section id="rollback" class="section" aria-labelledby="rollback-title">
+    <h2 id="rollback-title">If a deployment fails</h2>
+    <div class="cols">
+      <article class="card"><div class="kicker">Automatic recovery</div><h3>Restore the last working release first</h3><p>If the new service fails its health or chat check, the VM switches <code>current</code> back to the old release and restarts it. The GitHub job then checks out that old commit, builds it again, and uploads a fresh checked artifact.</p><p class="fine">The rebuild is evidence that the old source still builds. The VM keeps running its saved, known-working artifact.</p></article>
+      <article class="card"><div class="kicker">Manual recovery</div><h3>Run the rollback workflow</h3><p><code>rollback.yml</code> connects through Tailscale and SSH, calls <code>jarvis-release rollback staging</code>, then rebuilds the restored commit. A source <code>git revert</code> is different: it makes a new commit and follows the normal build and deployment path.</p><p class="fine">Rollback needs a previous release folder. A database schema rollback is a separate operation.</p></article>
+    </div>
+  </section>
+
+  <section id="status" class="section" aria-labelledby="status-title">
+    <h2 id="status-title">What is confirmed today</h2>
+    <div class="cols">
+      <div class="card"><span class="pill ok">Confirmed</span><h3>Staging works</h3><p>Commit <code>7e68fe8</code> built and deployed in <a href="https://github.com/ravisumit1310/VIRUS/actions/runs/49193161040">workflow run 6</a>. We built and deployed the same commit again in <a href="https://github.com/ravisumit1310/VIRUS/actions/runs/49193503286">run 7</a>. The second run confirmed that the release archive is repeatable.</p><p class="fine">The first failure came from a different archive checksum for the same commit. Stable packaging fixed it. A later health probe ran before the service started; the release script now waits and retries.</p></div>
+      <div class="card"><span class="pill pending">Requires verification</span><h3>Automatic push deployment</h3><p>The workflow supports automatic staging when <code>JARVIS_AUTO_STAGING=true</code>. At the last verified check, the value was <code>false</code>. We entered <code>true</code>, but GitHub requested your passkey before saving it. Check the value in repository Actions variables after you finish that prompt.</p><p class="fine">Manual deployment already works. A push alone builds the release; it deploys only when that variable is saved as <code>true</code>.</p></div>
+    </div>
+    <div class="callout" style="margin-top:14px"><strong>Application status:</strong> staging still has <code>JARVIS_DEMO_MODE=1</code> and a SQLite task/device database. The VM's PostgreSQL installation is not used by this code yet. Gemma 4/Ollama has no connected model host, and the installed Supertonic TTS still needs its REST service. Production deployment remains gated.</div>
+  </section>
+
+  <section class="section" aria-labelledby="questions-title">
+    <h2 id="questions-title">Short answers</h2>
+    <details class="question"><summary>Did pushing only a YAML file make the VM build?</summary><p>No. The YAML tells GitHub Actions what to do. GitHub starts a temporary runner, checks out all repository source files, uses the .NET SDK to build them, and sends the compiled archive to the VM. The VM runs the result.</p></details>
+    <details class="question"><summary>Does the VM run <code>git pull</code> for each release?</summary><p>No. The workflow copies a release archive with SCP. Your VM source checkout is separate from the live <code>/opt/jarvis/staging/current</code> release.</p></details>
+    <details class="question"><summary>Why do we need both Tailscale and SSH?</summary><p>Tailscale makes a private path from the short-lived GitHub runner to the VM. SSH authenticates the dedicated <code>virus-deploy</code> account and transfers the archive. The restricted <code>sudo</code> command activates it.</p></details>
+    <details class="question"><summary>Is CI's SSH key the same as the app's device authorization?</summary><p>No. The CI key authorizes deployment over SSH. The gateway's project-based client certificate authorizes API requests. The VM keeps its separate <code>deployment-smoke</code> certificate for post-deploy checks.</p></details>
+  </section>
+
+  <section class="section" aria-labelledby="sources-title">
+    <h2 id="sources-title">Source files behind this map</h2>
+    <ul class="sources">
+      <li><a href="../.github/workflows/pipeline.yml">Build and deployment workflow</a><code>.github/workflows/pipeline.yml</code></li>
+      <li><a href="../.github/workflows/rollback.yml">Rollback workflow</a><code>.github/workflows/rollback.yml</code></li>
+      <li><a href="../middleware/deploy/build-release.sh">Build script</a><code>middleware/deploy/build-release.sh</code></li>
+      <li><a href="../middleware/deploy/package_release.py">Archive packager</a><code>middleware/deploy/package_release.py</code></li>
+      <li><a href="../middleware/deploy/bootstrap-staging.sh">VM bootstrap</a><code>middleware/deploy/bootstrap-staging.sh</code></li>
+      <li><a href="../middleware/deploy/jarvis-release.sh">VM release script</a><code>middleware/deploy/jarvis-release.sh</code></li>
+      <li><a href="../middleware/deploy/jarvis-gateway@.service">Systemd unit</a><code>middleware/deploy/jarvis-gateway@.service</code></li>
+      <li><a href="../middleware/deploy/README.md">Deployment instructions</a><code>middleware/deploy/README.md</code></li>
+    </ul>
+  </section>
+  <footer>Scope: the tested staging flow. The diagrams describe repository code and confirmed deployment runs; they do not claim that the real model, speech services, PostgreSQL integration, or production environment is live.</footer>
+</main>
+</body>
+</html>
