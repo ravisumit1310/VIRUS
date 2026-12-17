@@ -2,7 +2,7 @@
 
 The HA VM is `cloudonfire-sumit` (Ubuntu 24.04). It already runs Nginx for
 `aptitutor.in` and `profile.aptitutor.in` on ports 80 and 443. This first edge
-configuration uses HAProxy on port 8443, so it does not change those sites.
+configuration uses HAProxy on loopback port 8443, so it does not change those sites.
 
 ```text
 Client --TLS with project device certificate--> HAProxy TCP :8443
@@ -37,46 +37,29 @@ model, database, provider credential, or direct connection to Lenovo.
    public IP. Do not direct clients to the new port until the certificate and
    end-to-end test pass.
 
-## Install and validate on the HA VM
+## Staging installation
 
-After prerequisites are ready, install Ubuntu's `haproxy` package and copy the
-three files in this directory to these locations:
+Join HA as tag:edge. Verify the restricted MI route first. Keep port 8443 on
+loopback until public TLS, DNS and device validation are ready. Do not replace
+Nginx. The initial path uses the existing staging certificate.
 
-```text
-haproxy.cfg                     -> /etc/haproxy/haproxy.cfg
-edge.env.example                -> /etc/jarvis-edge/edge.env
-haproxy.service.override.example -> /etc/systemd/system/haproxy.service.d/jarvis-edge.conf
-```
+On HA place the verified staging CI public key in ci.pub and the checked-out
+40-character commit ID in release.sha alongside the installer. Run
+`sudo bash install-edge.sh`. The installer checks the route and key fingerprint,
+installs Ubuntu HAProxy and enables jarvis-edge.service. It uses a dedicated
+SSH account with a forced command. The key is shared with staging MI.
+The local template fixes destinations. CI can change numeric connection
+limits and timeouts. Review and install topology changes locally.
 
-Set the live environment file to root ownership and mode `0644`. Before
-restarting HAProxy, validate the exact environment and config it will use:
+## GitHub Actions
 
-```sh
-sudo sh -c 'set -a; . /etc/jarvis-edge/edge.env; exec /usr/sbin/haproxy -c -f /etc/haproxy/haproxy.cfg'
-sudo systemctl daemon-reload
-sudo systemctl restart haproxy
-sudo systemctl is-active haproxy
-```
-
-Open TCP 8443 on the HA VM only after HAProxy is healthy. From a device with an
-approved project certificate, test the full HTTPS health and chat routes with
-normal server certificate validation. Check that a device without approval is
-rejected. HAProxy's TCP check proves that the port accepts connections; the
-gateway's health and chat checks prove application readiness.
-
-## Later move to port 443
-
-Port 443 is already used by Nginx. A separate, reviewed migration can put a
-TCP SNI router in front of both the existing websites and JARVIS. It must keep
-TLS pass-through for `jarvis.aptitutor.in` so the gateway receives the real
-client certificate. Test the old sites and rollback path before changing 443.
-
-## Deployment pipeline after the test
-
-The main workflow now checks HAProxy syntax on Ubuntu 24.04 and uploads the edge
-configuration as a commit-named artifact. After the private route, certificate,
-DNS, and scoped CI access are ready, add an HA deployment job that downloads
-that artifact, checks syntax on HA, installs it atomically, reloads HAProxy, and
-tests the route. Keep the previous config for rollback. Give the CI Tailscale
-identity access only to HA SSH. The existing gateway deploy job continues to
-target MI; Lenovo has no service source or deployment path in this repository.
+Grant tag:ci TCP 22 to tag:edge only for SSH deployment. Set JARVIS_EDGE_HOST
+to HA's Tailscale IPv4 and JARVIS_EDGE_KNOWN_HOSTS to the verified SSH host
+key line for that address. Set JARVIS_AUTO_EDGE=true after provisioning.
+Keep JARVIS_AUTO_STAGING=true. A main push runs deploy_edge after MI success.
+Check the GitHub logs and systemctl status jarvis-edge. The release command
+checks the file digest and syntax, reloads and compares backend and proxy
+certificates. It restores the last config on a failed probe. For manual recovery
+run `sudo /usr/local/sbin/jarvis-edge-release rollback`. The MI rollback
+workflow operates independently. Certificate comparison does not validate
+the public hostname or prove application access.

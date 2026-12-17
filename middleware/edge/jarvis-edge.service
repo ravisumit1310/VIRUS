@@ -1,0 +1,23 @@
+[Unit]
+Description=JARVIS staging TCP gateway
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+User=haproxy
+Group=haproxy
+EnvironmentFile=/etc/jarvis-edge/edge.env
+ExecStart=/usr/sbin/haproxy -Ws -f /etc/jarvis-edge/current.cfg
+ExecReload=/bin/kill -USR2 $MAINPID
+Type=notify
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

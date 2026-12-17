@@ -1,0 +1,63 @@
+#!/bin/bash
+set -euo pipefail
+cd /etc/jarvis-edge
+exec 9>/run/jarvis-edge.lock
+flock -w 30 9
+set -a
+source ./edge.env
+set +a
+candidate=$(mktemp ./candidate.XXXXXXXX)
+trap 'rm -f "$candidate"' EXIT
+if [[ ${1:-} == rollback ]]; then
+    cp previous.cfg "$candidate"
+else
+    read -r sha digest
+    [[ $sha =~ ^[0-9a-f]{40}$ && $digest =~ ^[0-9a-f]{64}$ ]]
+    head -c 65537 > "$candidate"
+    [[ $(stat -c %s "$candidate") -le 65536 ]]
+    echo "$digest  $candidate" | sha256sum -c -
+    # CI can tune limits and timeouts. Routing changes require a local template update.
+    normalize() {
+        sed -E 's/^( +maxconn +)[1-9][0-9]{0,3}$/\1N/;s/^( +timeout (client|server|check|connect) +)[1-9][0-9]{0,2}s$/\1Ns/' "$1"
+    }
+    diff -u <(normalize template.cfg) <(normalize "$candidate")
+    sed -i "1i# $sha" "$candidate"
+fi
+chmod 644 "$candidate"
+runuser -u haproxy -- /usr/sbin/haproxy -c -f "$PWD/$candidate"
+probe() {
+    # MI can reject the client after it sends its server certificate.
+    (timeout 7 openssl s_client -connect "$1" -showcerts </dev/null 2>/dev/null || true) |
+        openssl x509 -noout -fingerprint -sha256
+}
+backend=$(probe "$JARVIS_MI_GATEWAY")
+[[ -n $backend ]]
+if [[ -f current.cfg ]]; then cp current.cfg before.cfg; fi
+activate() {
+    systemctl reload-or-restart jarvis-edge || return 1
+    for attempt in {1..6}; do
+        sleep 1
+        if systemctl is-active --quiet jarvis-edge && [[ $(probe "$JARVIS_EDGE_BIND") == "$backend" ]]; then return 0; fi
+    done
+    return 1
+}
+mv "$candidate" current.cfg
+if activate; then
+    if [[ -f before.cfg ]]; then
+        if cmp -s <(tail -n +2 before.cfg) <(tail -n +2 current.cfg); then
+            rm -f before.cfg
+        else
+            mv before.cfg previous.cfg
+        fi
+    fi
+    head -1 current.cfg
+else
+    if [[ -f before.cfg ]]; then
+        mv before.cfg current.cfg
+        activate || echo "Recovery failed" >&2
+    else
+        systemctl stop jarvis-edge
+        mv current.cfg failed.cfg
+    fi
+    exit 1
+fi

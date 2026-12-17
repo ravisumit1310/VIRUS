@@ -66,6 +66,8 @@ jobs:
         run: |
           set -euo pipefail
           bash -n middleware/edge/bootstrap-ha-tailscale.sh
+          bash -n middleware/edge/install-edge.sh
+          bash -n middleware/edge/edge-release
           set -a
           source middleware/edge/edge.env.example
           set +a
@@ -77,6 +79,42 @@ jobs:
           path: middleware/edge/
           if-no-files-found: error
           retention-days: 30
+
+  deploy_edge:
+    needs: [build, edge_check, deploy]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.JARVIS_AUTO_EDGE == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: jarvis-edge-staging
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: jarvis-edge-${{ needs.build.outputs.sha }}
+          path: edge
+      - uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ vars.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci
+      - name: Activate and test private HAProxy
+        env:
+          EDGE_HOST: ${{ vars.JARVIS_EDGE_HOST }}
+          HOST_KEYS: ${{ vars.JARVIS_EDGE_KNOWN_HOSTS }}
+          DEPLOY_KEY: ${{ secrets.JARVIS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          [[ "$EDGE_HOST" =~ ^100\.[0-9]+\.[0-9]+\.[0-9]+$ && -n "$HOST_KEYS" && -n "$DEPLOY_KEY" ]]
+          umask 077
+          printf '%s\n' "$HOST_KEYS" > "$RUNNER_TEMP/edge_hosts"
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/edge_key"
+          digest=$(sha256sum edge/haproxy.cfg | cut -d' ' -f1)
+          { printf '%s %s\n' "$GITHUB_SHA" "$digest"; cat edge/haproxy.cfg; } |
+            ssh -T -i "$RUNNER_TEMP/edge_key" -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/edge_hosts" "jarvis-edge-ci@$EDGE_HOST" deploy
 
   deploy:
     needs: [build, edge_check]
