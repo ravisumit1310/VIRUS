@@ -49,8 +49,37 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  edge_check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_sha || github.sha }}
+      - id: source
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Install HAProxy for configuration validation
+        if: hashFiles('middleware/edge/haproxy.cfg') != ''
+        run: sudo apt-get update && sudo apt-get install -y haproxy
+      - name: Check HA edge configuration
+        if: hashFiles('middleware/edge/haproxy.cfg') != ''
+        run: |
+          set -euo pipefail
+          bash -n middleware/edge/bootstrap-ha-tailscale.sh
+          set -a
+          source middleware/edge/edge.env.example
+          set +a
+          /usr/sbin/haproxy -c -f middleware/edge/haproxy.cfg
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('middleware/edge/haproxy.cfg') != ''
+        with:
+          name: jarvis-edge-${{ steps.source.outputs.sha }}
+          path: middleware/edge/
+          if-no-files-found: error
+          retention-days: 30
+
   deploy:
-    needs: build
+    needs: [build, edge_check]
     if: (github.event_name == 'push' && vars.JARVIS_AUTO_STAGING == 'true') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20

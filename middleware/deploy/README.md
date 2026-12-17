@@ -8,6 +8,7 @@ This repository has [build/deploy](../../.github/workflows/pipeline.yml) and [ro
 |---|---|---|
 | .NET 10 gateway, `Ai_Flow` library | Ubuntu controller VM | `gateway/` in the release archive; `jarvis-gateway@staging` or `@production` systemd service |
 | .NET MCP tool host | Ubuntu controller VM | `mcp/` in the same release; the gateway launches it through stdio |
+| HAProxy edge configuration | Always-on HA VM | `jarvis-edge-<commit>` CI artifact; validation is active, deployment waits for the HA-to-MI route, certificate, DNS, and scoped CI SSH access |
 | Task/device database | Ubuntu controller VM | SQLite file outside releases today; PostgreSQL integration is still pending |
 | Supertonic TTS | Ubuntu controller VM | Existing installation is separate; its REST API and service are not in this repository yet |
 | Gemma 4 / Ollama, optional STT | Physical model host | Configure private endpoints in the Ubuntu VM environment file; this repository does not deploy Ollama, weights, or STT |
@@ -17,12 +18,14 @@ The GitHub runner reaches **only the Ubuntu deployment SSH endpoint** through Ta
 
 ## Workflow triggers
 
-1. Every pull request and push to `main` restores locked NuGet packages, builds both .NET projects, runs the behavior and release checks, and uploads a commit-named artifact. The SDK is pinned by [`global.json`](../../global.json).
-2. A push to `main` deploys to staging only when `JARVIS_AUTO_STAGING=true`. Otherwise, choose **Build and deploy JARVIS → Run workflow** and select `staging`.
+1. Every pull request and push to `main` runs two jobs: the .NET job restores locked NuGet packages, builds the gateway, Flow library, and MCP host, runs the behavior and release checks, and uploads a commit-named artifact; the edge job validates the HAProxy configuration and uploads its own artifact. The SDK is pinned by [`global.json`](../../global.json).
+2. MI staging deployment waits for both jobs to pass. A push to `main` deploys the .NET release to MI only when `JARVIS_AUTO_STAGING=true`. Otherwise, choose **Build and deploy JARVIS → Run workflow** and select `staging`. The edge artifact is not deployed to HA yet.
 3. Production deployment is manual and also requires `JARVIS_PRODUCTION_READY=true`. Leave this variable unset until the production gaps below are closed.
 4. A failed post-deploy check restores the prior compiled release immediately. The workflow then rebuilds the restored commit. **Roll back JARVIS** does the same on request.
 
 The build packages only published gateway and MCP files with stable archive metadata. Repeat builds of one commit must have the same checksum; the VM rejects a different archive under an existing commit SHA.
+
+The repository has no Lenovo model or database service source yet. A push cannot build or deploy those services until they exist in the repository and the Lenovo has a dedicated deployment path. Model weights and database contents must stay outside CI artifacts.
 
 The rollback rebuild produces a new checked artifact. It does not replace the running, known-working artifact. The VM keeps release directories; do not remove the last two working releases. Database schema changes must remain compatible with the prior app release.
 
