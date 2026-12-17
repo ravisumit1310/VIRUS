@@ -8,18 +8,18 @@ This repository has [build/deploy](../../.github/workflows/pipeline.yml) and [ro
 |---|---|---|
 | .NET 10 gateway, `Ai_Flow` library | Ubuntu controller VM | `gateway/` in the release archive; `jarvis-gateway@staging` or `@production` systemd service |
 | .NET MCP tool host | Ubuntu controller VM | `mcp/` in the same release; the gateway launches it through stdio |
-| HAProxy edge configuration | Always-on HA VM | `jarvis-edge-<commit>` CI artifact; validation is active, deployment waits for the HA-to-MI route, certificate, DNS, and scoped CI SSH access |
+| HAProxy edge configuration | Always-on HA VM | `jarvis-edge-<commit>` artifact. CI deploys haproxy.cfg to the private staging listener after MI passes |
 | Task/device database | Ubuntu controller VM | SQLite file outside releases today; PostgreSQL integration is still pending |
 | Supertonic TTS | Ubuntu controller VM | Existing installation is separate; its REST API and service are not in this repository yet |
 | Gemma 4 / Ollama, optional STT | Physical model host | Configure private endpoints in the Ubuntu VM environment file; this repository does not deploy Ollama, weights, or STT |
 | Phone/Mac client | Client device | No client app is in this repository yet |
 
-The GitHub runner reaches **only the Ubuntu deployment SSH endpoint** through Tailscale. The model host address can be kept as `JARVIS_MODEL_HOST` in GitHub variables for later automation, but the current gateway reads `JARVIS_MODEL_URLS` from the VM environment file. Do not give the CI identity access to the model port or PostgreSQL.
+The GitHub runner reaches the MI and HA deployment SSH endpoints through Tailscale. The model host address can be kept as `JARVIS_MODEL_HOST` in GitHub variables for later automation, but the current gateway reads `JARVIS_MODEL_URLS` from the VM environment file. Do not give the CI identity access to the model port or PostgreSQL.
 
 ## Workflow triggers
 
 1. Every pull request and push to `main` runs two jobs: the .NET job restores locked NuGet packages, builds the gateway, Flow library, and MCP host, runs the behavior and release checks, and uploads a commit-named artifact; the edge job validates the HAProxy configuration and uploads its own artifact. The SDK is pinned by [`global.json`](../../global.json).
-2. MI staging deployment waits for both jobs to pass. A push to `main` deploys the .NET release to MI only when `JARVIS_AUTO_STAGING=true`. Otherwise, choose **Build and deploy JARVIS → Run workflow** and select `staging`. The edge artifact is not deployed to HA yet.
+2. MI staging deployment waits for both jobs to pass. A push to `main` deploys the .NET release to MI only when `JARVIS_AUTO_STAGING=true`. Otherwise, choose **Build and deploy JARVIS → Run workflow** and select `staging`. On a push to main with JARVIS_AUTO_EDGE=true, the edge job follows a successful MI deployment. Manual MI runs skip HA. See the [edge guide](../edge/README.md) for host setup and independent rollback.
 3. Production deployment is manual and also requires `JARVIS_PRODUCTION_READY=true`. Leave this variable unset until the production gaps below are closed.
 4. A failed post-deploy check restores the prior compiled release immediately. The workflow then rebuilds the restored commit. **Roll back JARVIS** does the same on request.
 
@@ -40,11 +40,13 @@ Set these repository variables in **Settings → Secrets and variables → Actio
 | `JARVIS_UPLOAD_DIR` | Absolute VM path writable by that account, such as `/home/deploy/jarvis-inbox` |
 | `JARVIS_SSH_KNOWN_HOSTS` | Verified SSH host-key line for the VM; obtain and check it outside the workflow |
 | `TS_OAUTH_CLIENT_ID`, `TS_AUDIENCE` | Tailscale GitHub OIDC identity values for `tag:ci` |
+| `JARVIS_AUTO_EDGE` | Enable after HA provisioning and a successful private TLS check |
+| `JARVIS_EDGE_HOST`, `JARVIS_EDGE_KNOWN_HOSTS` | HA tailnet IPv4 and verified SSH host key line |
 | `JARVIS_AUTO_STAGING` | `true` only after staging is bootstrapped |
 | `JARVIS_PRODUCTION_READY` | `true` only after production checks are met |
 | `JARVIS_MODEL_HOST` | Optional placeholder for the Windows model host; not read by these workflows yet |
 
-Set `JARVIS_SSH_KEY` as a GitHub Actions **secret**. Its public key belongs only on the dedicated VM deployment account. Restrict `tag:ci` with Tailscale grants to that VM's SSH port. Configure the account's `sudo` access for the root-owned release script only. Never store the production client certificate or database password in GitHub Actions.
+Set `JARVIS_SSH_KEY` as a GitHub Actions **secret**. Its public key belongs only on the dedicated VM deployment account. Restrict `tag:ci` with Tailscale grants to the MI and HA SSH ports. Configure the account's `sudo` access for the root-owned release script only. Never store the production client certificate or database password in GitHub Actions.
 
 ## One-time Ubuntu setup
 
