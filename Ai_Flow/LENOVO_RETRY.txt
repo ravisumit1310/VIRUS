@@ -1,0 +1,83 @@
+# JARVIS | Lenovo connection retry
+
+Lenovo Codex, perform the Windows steps below and report the results to the operator. Flag conflicting settings before changing them. Mac handles MI and HA over existing SSH. Lenovo needs no SSH keys for either server.
+
+## What changed
+
+- Lenovo previously verified Gemma locally on 127.0.0.1:11435. Its last report said Serve was off pending policy verification.
+- The operator saved the Tailscale policy. Mac verified the only grant targeting Lenovo allows MI 100.110.80.26 to reach 100.116.133.36 on TCP 11434. Mac, HA and CI have no such grant. Database port 5432 stays denied. No additional policy change is needed.
+- Latest retest from Mac and MI on 17 Dec 2026 found the MI gateway active and MI Tailscale ping successful in 2 ms. GET /api/tags timed out from MI after 4003 ms and Mac after 4006 ms. A timeout alone cannot identify the cause. The current Windows listener and Serve state still need verification.
+
+Target path for inference
+
+    MI .NET gateway → Lenovo Tailscale 100.116.133.36:11434
+                    → Serve TCP → 127.0.0.1:11435 → Gemma 4
+
+Desktop Ollama on 11434 with Qwen on E: is separate. Preserve it. Keep PostgreSQL, HA, public firewall rules and Funnel out of this retry.
+
+## 1. Check Windows first
+
+Use PowerShell on Lenovo. Confirm the IPv4 address matches 100.116.133.36, Tailscale is connected and no conflicting Serve route exists. Record current mappings before edits.
+
+```powershell
+tailscale ip -4
+tailscale status
+tailscale serve status
+Get-NetTCPConnection -State Listen | Where-Object LocalPort -In 11434,11435 |
+    Select-Object LocalAddress,LocalPort,OwningProcess
+```
+
+If 11435 is free and F:\Jarvis\Models exists, start the following in a **separate** PowerShell window and keep it open. Skip this block if the backend already runs. If another process owns the port or Ollama listens on a LAN or wildcard address, stop and report the conflict.
+
+```powershell
+$env:OLLAMA_HOST='127.0.0.1:11435'
+$env:OLLAMA_MODELS='F:\Jarvis\Models'
+$env:OLLAMA_NO_CLOUD='1'
+$env:OLLAMA_CONTEXT_LENGTH='2048'
+$env:OLLAMA_NUM_PARALLEL='1'
+$env:OLLAMA_MAX_LOADED_MODELS='1'
+ollama serve
+```
+
+## 2. Verify the exact model in the original window
+
+```powershell
+$base = 'http://127.0.0.1:11435'
+$model = 'gemma4:e2b-it-q4_K_M'
+$tags = Invoke-RestMethod "$base/api/tags" -TimeoutSec 10 -ErrorAction Stop
+$gemma = $tags.models | Where-Object { $_.name -ceq $model -and $_.digest -like 'b37049369adf*' }
+if (!$gemma) { throw 'Check F: model path and digest before forwarding' }
+$gemma | Select-Object name,digest
+$body = @{model=$model;stream=$false;messages=@(@{role='user';content='Reply with OK only.'})} | ConvertTo-Json -Depth 5
+$r = Invoke-RestMethod "$base/api/chat" -Method Post -ContentType application/json -Body $body -TimeoutSec 180 -ErrorAction Stop
+if (!$r.done -or [string]::IsNullOrWhiteSpace($r.message.content)) { throw 'No completed reply' }
+$r.message.content
+```
+
+## 3. Enable only the missing mapping
+
+Proceed only after local inference passes. Reuse an identical mapping. If the tailnet port already forwards elsewhere, report the existing target before changing it. If unused, run the following on Lenovo with elevation if required.
+
+```powershell
+tailscale serve --bg --tcp=11434 tcp://127.0.0.1:11435
+if ($LASTEXITCODE -ne 0) { throw 'Capture the Serve error and stop' }
+tailscale serve status
+```
+
+Verify TCP 11434 forwards to loopback 11435. A background forwarder does not keep a temporary Ollama process alive. Report whether it will survive sign-out. If the new mapping must be undone, run `tailscale serve --tcp=11434 off` only for the mapping created here. Never reset all routes.
+
+## 4. Return to Mac for independent testing
+
+Send the operator the Lenovo IP, listener addresses, model digest, local reply, Serve status and any errors. Omit credentials. Mark MI verification pending. Do not try to SSH into HA or MI from Lenovo.
+
+Mac Codex should run the following on MI via miserver-remote.
+
+```bash
+base=http://100.116.133.36:11434
+curl -fsS --connect-timeout 5 --max-time 10 "$base/api/tags"
+curl -fsS --connect-timeout 5 --max-time 180 "$base/api/chat" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"gemma4:e2b-it-q4_K_M","stream":false,"messages":[{"role":"user","content":"Reply with OK only."}]}'
+```
+
+Require the same digest, done=true and nonempty message.content. Mac direct access should still fail while MI succeeds. If MI times out, inspect the active tailnet identity, Serve status, Windows filtering and effective policy. If MI sees Qwen only, check the forwarding destination. Keep staging unchanged until inference passes. Then Mac can configure MI staging and verify authenticated chat and approval handling.

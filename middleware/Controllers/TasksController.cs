@@ -7,13 +7,14 @@ namespace Jarvis.Middleware.Controllers;
 
 [ApiController]
 [Route("api/v1/projects/{project}")]
-public sealed class TasksController(TaskEngine engine, Store store) : ControllerBase
+public sealed class TasksController(TaskEngine engine, Store store, ProviderRouter router) : ControllerBase
 {
     [HttpPost("agent/tasks")]
     public async Task<IActionResult> Create(string project, TaskRequest request, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Objective) || request.Objective.Length > 4000) return BadRequest();
-        return Ok(await engine.CreateAndRun(project, request.Objective, ct));
+        if (!router.Allowed(project, request.LargeTask)) return StatusCode(403);
+        return Ok(await engine.CreateAndRun(project, request.Objective, ct, request.LargeTask));
     }
 
     [HttpGet("agent/tasks/{id}")]

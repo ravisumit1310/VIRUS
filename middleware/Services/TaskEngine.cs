@@ -5,9 +5,9 @@ using System.Text.Json;
 
 namespace Jarvis.Middleware.Services;
 
-public sealed class TaskEngine(Store store, ModelPool model, McpTools tools)
+public sealed class TaskEngine(Store store, ProviderRouter model, McpTools tools)
 {
-    public async Task<TaskState> CreateAndRun(string project, string objective, CancellationToken ct)
+    public async Task<TaskState> CreateAndRun(string project, string objective, CancellationToken ct, bool large = false)
     {
         var state = store.Create(project, objective);
         for (var step = 0; step < 5; step++)
@@ -15,11 +15,16 @@ public sealed class TaskEngine(Store store, ModelPool model, McpTools tools)
             state.Status = "running";
             store.Save(state, "planning");
             JsonElement proposal;
-            try { proposal = Proposal.Parse(await model.Chat(Proposal.Prompt(objective, state.Results), ct)); }
+            try { proposal = Proposal.Parse((await model.Ask(project, Proposal.Prompt(objective, state.Results), large, true, ct)).Answer); }
             catch (Exception ex) when (ex is ArgumentException or HttpRequestException or JsonException or InvalidOperationException)
             {
                 state.Status = "failed";
-                state.Answer = "Model request or action validation failed";
+                state.Answer = ex switch
+                {
+                    CapacityException => "Model rate or concurrency limit reached",
+                    JsonException or ArgumentException => "Invalid model proposal",
+                    _ => "Model request failed"
+                };
                 store.Save(state, "failed");
                 return state;
             }

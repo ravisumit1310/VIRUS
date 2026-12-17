@@ -1,0 +1,119 @@
+# JARVIS | Connect Lenovo Gemma to MI
+
+## Assignment for Codex on Lenovo
+
+Execute sections 1–3 on native Windows. Diagnose first. Flag conflicting settings before changing them. Preserve existing models, listeners and unrelated Tailscale rules. Ask the operator only for missing administrator access, sign-in or a concrete conflict. Never request or print passwords or private keys. Section 4 runs on MI. If MI access is unavailable, return that test for the MI operator.
+
+```text
+Mac / mobile → HA Ubuntu (planned TLS passthrough) → MI Ubuntu (100.110.80.26)
+                                                    ├─ .NET 10 gateway, device auth
+                                                    ├─ MCP, approvals, voice, external AI
+                                                    ├─ SQLite today
+                                                    └─ Tailscale TCP 11434
+                                                        ↓
+                                              Lenovo (100.116.133.36)
+                                                ├─ Ollama → Gemma 4 → RTX 4050
+                                                └─ PostgreSQL 18 (future, isolated)
+```
+
+MI sends POST /api/chat and consumes message.content. Only MI should reach the private Ollama API, which also has management operations. Keep database port 5432 closed. Leave PostgreSQL, MI SQLite, HA, NIM and gateway deployment unchanged.
+
+**Last observation** — MI could ping Lenovo in 3 ms, but TCP 11434 timed out from both MI and Mac. Ping alone does not establish API access. Gemma was tested on loopback 11435 using F:\Jarvis\Models. Desktop Ollama may own 11434 with Qwen models on E:. Preserve both. This task is to prove inference over the private route.
+
+## 1. Find the correct backend
+
+Run in PowerShell. Confirm both Tailscale addresses and save the existing Serve configuration locally for recovery.
+
+```powershell
+tailscale ip -4
+tailscale status
+tailscale serve status
+Get-NetTCPConnection -State Listen | Where-Object LocalPort -In 11434,11435 |
+    Select-Object LocalAddress,LocalPort,OwningProcess
+$model = 'gemma4:e2b-it-q4_K_M'
+foreach ($port in 11434,11435) {
+    try {
+        $tags = Invoke-RestMethod "http://127.0.0.1:$port/api/tags" -TimeoutSec 5 -ErrorAction Stop
+        $tags.models | Select-Object @{Name='Port';Expression={$port}},name,digest
+    } catch { Write-Warning "Port $port unavailable. $_" }
+}
+```
+
+Choose the loopback listener containing the exact tag and digest prefix **b37049369adf**. Prefer 11435 if both match and 11434 belongs to desktop Ollama. Investigate any wildcard or LAN binding before proceeding. If neither matches, check the F: model directory and the service account's access. If 11435 is free and the weights exist, start a dedicated test process in a separate PowerShell window with these process-only settings. Repeat discovery. Do not download models or replace desktop Ollama.
+
+```powershell
+$env:OLLAMA_HOST='127.0.0.1:11435'
+$env:OLLAMA_MODELS='F:\Jarvis\Models'
+$env:OLLAMA_NO_CLOUD='1'
+$env:OLLAMA_CONTEXT_LENGTH='2048'
+$env:OLLAMA_NUM_PARALLEL='1'
+$env:OLLAMA_MAX_LOADED_MODELS='1'
+ollama serve
+```
+
+## 2. Prove local inference
+
+In the original shell set $backend to the verified port. Stop if the tag or digest differs.
+
+```powershell
+$backend = 11435  # Change to 11434 only if verified above
+$base = "http://127.0.0.1:$backend"
+$match = (Invoke-RestMethod "$base/api/tags").models |
+    Where-Object { $_.name -ceq $model -and $_.digest -like 'b37049369adf*' }
+if (!$match) { throw 'Expected Gemma model missing' }
+$body = @{model=$model;stream=$false;messages=@(@{role='user';content='Reply with OK only.'})} | ConvertTo-Json -Depth 5
+$r = Invoke-RestMethod "$base/api/chat" -Method Post -ContentType application/json -Body $body -TimeoutSec 180
+if (!$r.done -or [string]::IsNullOrWhiteSpace($r.message.content)) { throw 'Inference failed' }
+$r.message.content
+Invoke-RestMethod "$base/api/ps" | ConvertTo-Json -Depth 5
+```
+
+## 3. Allow only MI and forward TCP
+
+In the Tailscale admin policy inspect all grants and legacy ACLs. Merge the following entry into grants if missing. Preserve existing rules. A narrower grant cannot override a broader allow. If the policy cannot be verified or a broad rule conflicts, stop before forwarding and report the precise blocker.
+
+```json
+{"src":["100.110.80.26"],"dst":["100.116.133.36"],"ip":["tcp:11434"]}
+```
+
+Verify effective policy allows MI and denies all other sources including Mac, HA and CI on Lenovo 11434. Verify MI cannot reach Lenovo 5432. Save and verify the policy before continuing. Never use Funnel, router forwarding or a broad Windows firewall exception.
+
+If Serve already points to the verified backend, reuse it. If a different route occupies tailnet port 11434, flag the conflict before replacing it. Otherwise run in the same PowerShell session.
+
+```powershell
+if ($backend -notin 11434,11435) { throw 'Verify backend first' }
+tailscale serve --bg --tcp=11434 "tcp://127.0.0.1:$backend"
+if ($LASTEXITCODE -ne 0) { throw 'Serve failed' }
+tailscale serve status
+```
+
+MI always uses port 11434 even when the local backend is 11435. A temporary Ollama process must remain running. Report whether the backend survives sign-out and reboot. Defer replacing the desktop service to a separate maintenance window.
+
+## 4. Verify from MI Ubuntu
+
+Run on MI over an existing authorized connection. A localhost request on Lenovo cannot prove this path.
+
+```bash
+base=http://100.116.133.36:11434
+curl -fsS --connect-timeout 5 --max-time 10 "$base/api/tags"
+curl -fsS --connect-timeout 5 --max-time 180 "$base/api/chat" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"gemma4:e2b-it-q4_K_M","stream":false,"messages":[{"role":"user","content":"Reply with OK only."}]}'
+```
+
+Require the expected tag and digest, done=true and nonempty message.content. From Mac repeat the tags request and expect connection denial. If it returns data, immediately remove the new route and review policy. If MI times out, check effective grants, Serve target, Windows filtering and the local listener. Keep restrictions in place.
+
+After success hand these values to the MI operator for /etc/jarvis/staging.env. The operator should back up the file, apply the values, restart jarvis-gateway@staging and run authenticated health, chat and approval tests.
+
+```ini
+JARVIS_MODEL_URLS=http://100.116.133.36:11434
+JARVIS_TEXT_MODEL=gemma4:e2b-it-q4_K_M
+JARVIS_MODEL_CONCURRENCY=1
+JARVIS_DEMO_MODE=0
+```
+
+## Recovery and completion
+
+To undo a newly created route run `tailscale serve --tcp=11434 off`. Remove only the grant added here and stop only the test process started here. Preserve pre-existing routes and files.
+
+Return a compact PASS / FAIL / UNTESTED report for local inference, GPU use, effective policy, Serve mapping, MI chat, Mac denial and startup persistence. Include model digest, changes made and any remaining operator action. Claim end-to-end connectivity only after MI chat succeeds.

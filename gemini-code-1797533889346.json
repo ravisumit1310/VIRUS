@@ -1,0 +1,20 @@
+{
+  "task_id": "tsk_20261218_01",
+  "checkpoint_id": "chk_04",
+  "previous_agent": "log_investigator",
+  "next_agent": "code_patch_specialist",
+  "reason_for_switch": "context_limit_approaching",
+  "objective": "Fix HTTP 500 on POST /api/quiz/submit",
+  "verified_findings": [
+    "Error log err_882 shows KeyError 'answers' in app/services/quiz_service.py around line 84",
+    "Read-only DB check confirmed quiz_submissions table allows NULL on graded_at"
+  ],
+  "ruled_out": [
+    "Auth middleware and API gateway logs show no 401/403 or timeout spikes"
+  ],
+  "artifacts": {
+    "files": ["app/services/quiz_service.py", "app/schemas/quiz.py"],
+    "error_ids": ["err_882"]
+  },
+  "next_action": "Inspect lines 60-110 of app/services/quiz_service.py and app/schemas/quiz.py, then propose a validation/guard patch and unit test."
+}
