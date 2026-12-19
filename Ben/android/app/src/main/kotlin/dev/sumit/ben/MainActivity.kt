@@ -24,6 +24,7 @@ import java.nio.ByteOrder
 class MainActivity : FlutterActivity() {
     private val prefs by lazy { getSharedPreferences("mi", MODE_PRIVATE) }
     private var permissionResult: MethodChannel.Result? = null
+    private var uploadResult: MethodChannel.Result? = null
     private var recorder: AudioRecord? = null
     private var recordingThread: Thread? = null
     private var recorded = ByteArrayOutputStream()
@@ -49,6 +50,15 @@ class MainActivity : FlutterActivity() {
                             result.success(null)
                         }
                         "chooseCertificate" -> chooseCertificate(result)
+                        "chooseUpload" -> {
+                            require(uploadResult == null) { "File picker is already open" }
+                            uploadResult = result
+                            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "*/*"
+                                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/png", "image/jpeg", "application/pdf"))
+                            }, 1202)
+                        }
                         "request" -> background(result) {
                             MiTransport.request(
                                 applicationContext, prefs,
@@ -56,6 +66,10 @@ class MainActivity : FlutterActivity() {
                                 call.argument<String>("id"),
                                 call.argument<String>("body"),
                                 call.argument<ByteArray>("audio"),
+                                call.argument<ByteArray>("fileBytes"),
+                                call.argument<String>("fileMime"),
+                                call.argument<String>("message"),
+                                call.argument<String>("conversationId"),
                             )
                         }
                         "startRecording" -> startRecording(result)
@@ -69,6 +83,35 @@ class MainActivity : FlutterActivity() {
                     result.error("BEN_ERROR", error.message ?: "Action failed", null)
                 }
             }
+    }
+
+    @Deprecated("Android activity result callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 1202) return
+        val pending = uploadResult ?: return
+        uploadResult = null
+        val uri = if (resultCode == RESULT_OK) data?.data else null
+        if (uri == null) {
+            pending.success(null)
+        } else {
+            background(pending) {
+                val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+                require(mime in setOf("image/png", "image/jpeg", "application/pdf")) { "Choose a PNG, JPEG, or PDF" }
+                val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        require(output.size() + count <= 10_000_000) { "File must be 10 MB or smaller" }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                } ?: throw IllegalStateException("Could not read the selected file")
+                mapOf("bytes" to bytes, "mime" to mime)
+            }
+        }
     }
 
     private fun saveSettings(call: MethodCall, result: MethodChannel.Result) {

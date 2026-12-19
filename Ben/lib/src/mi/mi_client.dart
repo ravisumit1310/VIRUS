@@ -68,6 +68,17 @@ class MiClient {
         if (conversationId.isNotEmpty) 'conversationId': conversationId,
       });
 
+  Future<Map<String, dynamic>> chooseUpload() async =>
+      (await _channel.invokeMapMethod<String, dynamic>('chooseUpload')) ?? {};
+
+  Future<Map<String, dynamic>> vision(
+    Uint8List bytes,
+    String mime,
+    String message,
+    String conversationId,
+  ) => _jsonRequest('vision', null, fileBytes: bytes, fileMime: mime,
+      message: message, conversationId: conversationId);
+
   Future<Map<String, dynamic>> task(String objective) =>
       _jsonRequest('task', {'objective': objective, 'largeTask': false});
 
@@ -93,6 +104,10 @@ class MiClient {
     Map<String, dynamic>? body, {
     String? id,
     Uint8List? audio,
+    Uint8List? fileBytes,
+    String? fileMime,
+    String? message,
+    String? conversationId,
   }) async {
     final response = await _channel
         .invokeMapMethod<String, dynamic>('request', {
@@ -100,6 +115,10 @@ class MiClient {
           'id': ?id,
           if (body != null) 'body': jsonEncode(body),
           'audio': ?audio,
+          'fileBytes': ?fileBytes,
+          'fileMime': ?fileMime,
+          'message': ?message,
+          'conversationId': ?conversationId,
         });
     if (response == null) throw const MiApiException('No response from MI');
     final status = response['status'] as int? ?? 0;
