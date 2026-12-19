@@ -40,7 +40,8 @@ try
     await Task.WhenAll(serialized.Chat("one", CancellationToken.None), serialized.Chat("two", CancellationToken.None));
     Check(maximum == 1, "per-worker concurrency");
     await ProviderChecks.Run(store);
-    Console.WriteLine("Device registry, model failover, and concurrency checks passed.");
+    await VisionChecks.Run();
+    Console.WriteLine("Device registry, model failover, vision contracts, and concurrency checks passed.");
 }
 finally { File.Delete(dbPath); }
 

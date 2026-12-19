@@ -1,6 +1,6 @@
 # Conversation memory deployment
 
-Current status — code prepared. MI cannot reach Lenovo PostgreSQL on port 5432. Do not enable the release until the network path and database are ready. Gateway startup checks the database and fails when the connection is invalid. The staging smoke chat check will reject a release without storage.
+Current status — code prepared, but the new release is not active on MI. MI can reach Lenovo PostgreSQL at 100.116.133.36:5432 and negotiate TLS. The server certificate includes that IP address. Password login, CA verification, and schema creation from MI are not yet verified. The MI staging gateway still needs `JARVIS_CONVERSATION_DB`; without it, the chat smoke check returns HTTP 503 and deployment rolls back.
 
 ## Lenovo Windows
 
@@ -18,13 +18,13 @@ If the Windows host keeps PostgreSQL bound to loopback, an approved Tailscale Se
 
 ## MI
 
-Configure JARVIS_CONVERSATION_DB for the gateway service in a root-controlled file outside the release. It is a PostgreSQL connection string such as:
+Configure JARVIS_CONVERSATION_DB for the gateway service in `/etc/jarvis/staging.env`, outside the release. Keep the whole value quoted because it contains spaces. It is a PostgreSQL connection string such as:
 
 ```text
-Host=100.116.133.36;Port=5432;Database=jarvis;Username=jarvis_conversations;Password=REPLACE_LOCALLY;SSL Mode=VerifyFull;Root Certificate=/etc/jarvis/tls/lenovo-postgres-ca.pem
+JARVIS_CONVERSATION_DB="Host=100.116.133.36;Port=5432;Database=jarvis;Username=jarvis_app;Password=REPLACE_LOCALLY;Search Path=conversation;SSL Mode=VerifyFull;Root Certificate=/etc/jarvis/tls/lenovo-postgres-ca.pem"
 ```
 
-For VerifyFull, use a host name that appears on the PostgreSQL certificate. An IP address works only if it appears in the certificate subject alternative names. The current application uses JARVIS_CONVERSATION_DB directly. Protect the environment file and systemd access accordingly. Apply configuration, restart staging, and verify health, local chat and NIM chat through the approved test certificate. The existing task and approval database remains SQLite during this phase.
+For VerifyFull, use a host name that appears on the PostgreSQL certificate. An IP address works only if it appears in the certificate subject alternative names. Copy only the Lenovo CA public certificate to MI; never copy its private key. The current application uses JARVIS_CONVERSATION_DB directly. Protect the environment file and systemd access accordingly. Apply configuration, restart staging, and verify health, local chat and NIM chat through the approved test certificate. The existing task and approval database remains SQLite during this phase.
 
 ## API contract
 

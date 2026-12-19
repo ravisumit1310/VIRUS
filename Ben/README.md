@@ -46,6 +46,7 @@ The current release APK uses Flutter's default debug signing key. It is for priv
 ## Current behavior
 
 - **Chat:** sends text to `/chat`. If MI returns a conversation ID, Ben keeps it locally for later turns.
+- **Photo or document:** tap the attachment icon in Chat, choose a PNG, JPEG, or PDF up to 10 MB, and optionally enter a question. Ben sends the file through the same mTLS connection to `/chat/vision`. MI runs private OCRia and Mirage analysis, then asks Gemma. Take a camera photo first, then choose it from the picker. This route is available after MI's conversation database and vision endpoints are configured and deployed.
 - **Agent task:** runs the existing task endpoint and shows an approval card when MI requests one.
 - **Voice task:** records up to 30 seconds of WAV audio and calls `/voice`; this MI route currently runs an agent task, even for a simple question. Speech playback works when MI returns audio.
 - **Phone:** opens dialer or message composer after a local confirmation. MI-driven phone action proposals are not implemented yet.

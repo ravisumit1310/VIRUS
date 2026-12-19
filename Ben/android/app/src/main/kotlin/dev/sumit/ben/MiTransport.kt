@@ -17,6 +17,7 @@ import javax.net.ssl.SSLEngine
 import javax.net.ssl.X509ExtendedKeyManager
 import javax.net.ssl.X509TrustManager
 import java.net.Socket
+import java.util.UUID
 
 internal object MiTransport {
     fun fingerprint(certificate: X509Certificate): String =
@@ -30,6 +31,10 @@ internal object MiTransport {
         id: String?,
         body: String?,
         audio: ByteArray?,
+        fileBytes: ByteArray?,
+        fileMime: String?,
+        message: String?,
+        conversationId: String?,
     ): Map<String, Any> {
         val origin = prefs.getString("baseUrl", "") ?: ""
         val project = prefs.getString("project", "ben") ?: "ben"
@@ -46,6 +51,7 @@ internal object MiTransport {
         val suffix = when (kind) {
             "health" -> "health"
             "chat" -> "chat"
+            "vision" -> "chat/vision"
             "task" -> "agent/tasks"
             "voice" -> "voice"
             "approve" -> {
@@ -73,9 +79,20 @@ internal object MiTransport {
         try {
             if (kind != "health") {
                 connection.doOutput = true
-                val payload = audio ?: (body ?: "").toByteArray(Charsets.UTF_8)
-                require(payload.size <= 10_000_000) { "Request is too large" }
-                connection.setRequestProperty("Content-Type", if (audio != null) "audio/wav" else "application/json")
+                val boundary = if (kind == "vision") "jarvis-${UUID.randomUUID()}" else null
+                val payload = if (kind == "vision") {
+                    require(fileBytes != null && fileBytes.isNotEmpty() && fileBytes.size <= 10_000_000) { "File must be 10 MB or smaller" }
+                    require(fileMime in setOf("image/png", "image/jpeg", "application/pdf")) { "Unsupported file type" }
+                    require((message ?: "").length <= 4000) { "Question is too long" }
+                    if (!conversationId.isNullOrEmpty()) require(Regex("[0-9a-fA-F-]{36}").matches(conversationId)) { "Invalid conversation ID" }
+                    multipart(boundary!!, fileBytes, fileMime!!, message ?: "", conversationId)
+                } else audio ?: (body ?: "").toByteArray(Charsets.UTF_8)
+                require(payload.size <= 10_500_000) { "Request is too large" }
+                connection.setRequestProperty("Content-Type", when {
+                    boundary != null -> "multipart/form-data; boundary=$boundary"
+                    audio != null -> "audio/wav"
+                    else -> "application/json"
+                })
                 connection.setFixedLengthStreamingMode(payload.size)
                 connection.outputStream.use { it.write(payload) }
             }
@@ -97,6 +114,22 @@ internal object MiTransport {
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun multipart(boundary: String, file: ByteArray, mime: String, message: String, conversationId: String?): ByteArray {
+        val output = ByteArrayOutputStream()
+        fun text(value: String) { output.write(value.toByteArray(Charsets.UTF_8)) }
+        fun field(name: String, value: String) {
+            text("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n")
+        }
+        field("message", message)
+        if (!conversationId.isNullOrEmpty()) field("conversationId", conversationId)
+        field("largeTask", "false")
+        val filename = when (mime) { "image/png" -> "upload.png"; "image/jpeg" -> "upload.jpg"; else -> "upload.pdf" }
+        text("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$filename\"\r\nContent-Type: $mime\r\n\r\n")
+        output.write(file)
+        text("\r\n--$boundary--\r\n")
+        return output.toByteArray()
     }
 
     private fun socketFactory(context: Context, alias: String, pin: String): javax.net.ssl.SSLSocketFactory {

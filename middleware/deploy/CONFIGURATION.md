@@ -28,10 +28,12 @@ ASP.NET Core reads environment variables through its normal configuration provid
 | `JARVIS_PROJECT_CONCURRENCY` | In-flight API requests per project | Default 4; allowed range 1–128. This is one shared limit value for all projects. |
 | `JARVIS_PROJECT_QUEUE` | Waiting API requests per project | Default 8; allowed range 0–1024. |
 | `JARVIS_STT_URL` / `JARVIS_TTS_URL` | Speech service endpoints | The speech services must be deployed separately. |
+| `JARVIS_CONVERSATION_DB` | PostgreSQL connection string for chat memory | Required for chat in the new release; keep it in the protected VM environment file. Use `Search Path=conversation`. |
+| `JARVIS_OCR_URL` / `JARVIS_MIRAGE_URL` | Private Lenovo vision endpoints | Configure `/parse` and `/describe` on MI; see `VISION.md`. |
 
 ## Settings to add before production deployment
 
-1. `JARVIS_DB_CONNECTION`: a PostgreSQL connection setting after the SQLite store is replaced. Use a dedicated DB role. Keep its credential on the VM.
+1. Configure `JARVIS_CONVERSATION_DB` for chat memory while retaining `JARVIS_TASK_DB_PATH` for tasks and device approvals. Use a dedicated DB role. Keep its credential on the VM.
 2. `JARVIS_MCP_COMMAND`: the executable used to start MCP, if the VM should run a self-contained MCP publish instead of `dotnet`.
 3. Validated model and speech timeouts, model failure cooldown, and task step limit. Fail startup on invalid values rather than silently using a default.
 4. A real readiness check for PostgreSQL, the MCP host, and at least one model worker. The current `/health` route can say `ok` with zero workers.

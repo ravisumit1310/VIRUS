@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -66,11 +67,7 @@ class _AgentScreenState extends State<AgentScreen> {
           text,
           settings?.conversationId ?? '',
         );
-        final id = reply['conversationId'] as String?;
-        if (id != null && id.isNotEmpty) {
-          await widget.client.saveConversationId(id);
-          await reloadSettings();
-        }
+        await rememberConversation(reply);
         if (mounted) {
           setState(
             () => messages.add((
@@ -80,6 +77,37 @@ class _AgentScreenState extends State<AgentScreen> {
           );
         }
       }
+    } catch (error) {
+      showError(error);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> rememberConversation(Map<String, dynamic> reply) async {
+    final id = reply['conversationId'] as String?;
+    if (id != null && id.isNotEmpty) {
+      await widget.client.saveConversationId(id);
+      await reloadSettings();
+    }
+  }
+
+  Future<void> sendFile() async {
+    if (busy || taskMode) return;
+    try {
+      final selected = await widget.client.chooseUpload();
+      final bytes = selected['bytes'];
+      final mime = selected['mime'];
+      if (bytes is! Uint8List || mime is! String) return;
+      final question = input.text.trim();
+      setState(() {
+        busy = true;
+        messages.add((true, question.isEmpty ? '[Photo or document]' : '[Photo or document] $question'));
+        input.clear();
+      });
+      final reply = await widget.client.vision(bytes, mime, question, settings?.conversationId ?? '');
+      await rememberConversation(reply);
+      if (mounted) setState(() => messages.add((false, reply['answer'] as String? ?? 'MI returned no answer')));
     } catch (error) {
       showError(error);
     } finally {
@@ -289,6 +317,11 @@ class _AgentScreenState extends State<AgentScreen> {
                           hintText: 'Message Ben',
                         ),
                       ),
+                    ),
+                    IconButton(
+                      onPressed: ready && !busy && !taskMode ? sendFile : null,
+                      tooltip: 'Choose photo or document',
+                      icon: const Icon(Icons.attach_file),
                     ),
                     IconButton(
                       onPressed: ready && !busy ? toggleRecording : null,
