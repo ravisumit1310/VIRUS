@@ -15,7 +15,7 @@ public sealed class Store
         _connectionString = new SqliteConnectionStringBuilder { DataSource = path }.ToString();
         using var db = Open();
         using var command = db.CreateCommand();
-        command.CommandText = "CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, state TEXT NOT NULL); CREATE TABLE IF NOT EXISTS events(task_id TEXT, sequence INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL); CREATE TABLE IF NOT EXISTS devices(project TEXT PRIMARY KEY, thumbprint TEXT NOT NULL); CREATE TABLE IF NOT EXISTS device_events(project TEXT NOT NULL, thumbprint TEXT NOT NULL, action TEXT NOT NULL, occurred_utc TEXT NOT NULL);";
+        command.CommandText = "CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, state TEXT NOT NULL); CREATE TABLE IF NOT EXISTS events(task_id TEXT, sequence INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL); CREATE TABLE IF NOT EXISTS devices(project TEXT PRIMARY KEY, thumbprint TEXT NOT NULL); CREATE TABLE IF NOT EXISTS device_members(project TEXT NOT NULL, thumbprint TEXT NOT NULL, PRIMARY KEY(project,thumbprint)); INSERT OR IGNORE INTO device_members(project,thumbprint) SELECT project,thumbprint FROM devices; DROP TABLE devices; CREATE TABLE IF NOT EXISTS device_events(project TEXT NOT NULL, thumbprint TEXT NOT NULL, action TEXT NOT NULL, occurred_utc TEXT NOT NULL);";
         command.ExecuteNonQuery();
     }
 
@@ -40,7 +40,7 @@ public sealed class Store
         using var transaction = db.BeginTransaction();
         using var command = db.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "INSERT INTO devices(project,thumbprint) VALUES($project,$thumbprint)";
+        command.CommandText = "INSERT INTO device_members(project,thumbprint) VALUES($project,$thumbprint)";
         command.Parameters.AddWithValue("$project", project);
         command.Parameters.AddWithValue("$thumbprint", thumbprint.ToUpperInvariant());
         command.ExecuteNonQuery();
@@ -48,22 +48,24 @@ public sealed class Store
         transaction.Commit();
     }
 
-    public void RevokeDevice(string project)
+    public void RevokeDevice(string project, string? thumbprint = null)
     {
-        if (!ValidProject(project)) throw new ArgumentException("Invalid project");
+        if (!ValidProject(project) || thumbprint != null && !ValidThumbprint(thumbprint)) throw new ArgumentException("Invalid project or thumbprint");
         using var db = Open();
         using var transaction = db.BeginTransaction();
         using var lookup = db.CreateCommand();
         lookup.Transaction = transaction;
-        lookup.CommandText = "SELECT thumbprint FROM devices WHERE project=$project";
+        lookup.CommandText = "SELECT thumbprint FROM device_members WHERE project=$project" + (thumbprint == null ? " LIMIT 1" : " AND thumbprint=$thumbprint");
+        if (thumbprint != null) lookup.Parameters.AddWithValue("$thumbprint", thumbprint);
         lookup.Parameters.AddWithValue("$project", project);
-        var thumbprint = lookup.ExecuteScalar() as string;
+        var revokedThumbprint = lookup.ExecuteScalar() as string;
         using var command = db.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "DELETE FROM devices WHERE project=$project";
+        command.CommandText = "DELETE FROM device_members WHERE project=$project" + (thumbprint == null ? "" : " AND thumbprint=$thumbprint");
+        if (thumbprint != null) command.Parameters.AddWithValue("$thumbprint", thumbprint);
         command.Parameters.AddWithValue("$project", project);
         command.ExecuteNonQuery();
-        if (thumbprint is not null) RecordDeviceEvent(db, transaction, project, thumbprint, "revoked");
+        if (revokedThumbprint is not null) RecordDeviceEvent(db, transaction, project, revokedThumbprint, "revoked");
         transaction.Commit();
     }
 
@@ -72,9 +74,10 @@ public sealed class Store
         if (!ValidProject(project) || !ValidThumbprint(thumbprint)) return false;
         using var db = Open();
         using var command = db.CreateCommand();
-        command.CommandText = "SELECT thumbprint FROM devices WHERE project=$project";
+        command.CommandText = "SELECT 1 FROM device_members WHERE project=$project AND thumbprint=$thumbprint";
+        command.Parameters.AddWithValue("$thumbprint", thumbprint.ToUpperInvariant());
         command.Parameters.AddWithValue("$project", project);
-        return string.Equals(command.ExecuteScalar() as string, thumbprint, StringComparison.OrdinalIgnoreCase);
+        return command.ExecuteScalar() != null;
     }
 
     public bool AnyDeviceAllowed(string thumbprint)
@@ -82,7 +85,7 @@ public sealed class Store
         if (!ValidThumbprint(thumbprint)) return false;
         using var db = Open();
         using var command = db.CreateCommand();
-        command.CommandText = "SELECT 1 FROM devices WHERE thumbprint=$thumbprint LIMIT 1";
+        command.CommandText = "SELECT 1 FROM device_members WHERE thumbprint=$thumbprint LIMIT 1";
         command.Parameters.AddWithValue("$thumbprint", thumbprint.ToUpperInvariant());
         return command.ExecuteScalar() is not null;
     }

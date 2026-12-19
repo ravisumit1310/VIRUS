@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Jarvis.Middleware.Data;
 
 namespace Jarvis.Middleware.Services;
 
@@ -31,7 +32,7 @@ public sealed class ModelPool
         _workers = urls.Select(url => new Worker(url, limit)).ToArray();
     }
 
-    public async Task<string> Chat(string message, CancellationToken ct, bool agent = false)
+    public async Task<string> Chat(string message, CancellationToken ct, bool agent = false, IReadOnlyList<ChatTurn>? history = null)
     {
         if (_config["JARVIS_DEMO_MODE"] == "1")
             return message.Contains("Verified results: []")
@@ -50,7 +51,7 @@ public sealed class ModelPool
                 var body = new Dictionary<string, object>
                 {
                     ["model"] = Model,
-                    ["messages"] = new[] { new { role = "user", content = message } },
+                    ["messages"] = history == null ? [new ChatTurn("user", message)] : history.Concat([new ChatTurn("user", message)]).ToArray(),
                     ["stream"] = false
                 };
                 if (agent)

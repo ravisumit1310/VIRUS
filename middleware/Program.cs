@@ -19,6 +19,14 @@ builder.WebHost.ConfigureKestrel(options => options.ConfigureHttpsDefaults(https
     https.ClientCertificateValidation = (certificate, _, _) => DeviceCertificate.IsValid(certificate)
         && store.AnyDeviceAllowed(DeviceCertificate.Fingerprint(certificate));
 }));
+if (builder.Configuration["JARVIS_CONVERSATION_DB"] is { Length: > 0 } conversationConnection)
+{
+    var database = Npgsql.NpgsqlDataSource.Create(conversationConnection);
+    var conversations = new ConversationStore(database);
+    conversations.Initialize().GetAwaiter().GetResult();
+    builder.Services.AddSingleton(database);
+    builder.Services.AddSingleton(conversations);
+}
 builder.Services.AddControllers();
 builder.Services.AddHttpClient("models", client => client.Timeout = Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler

@@ -15,12 +15,12 @@ public static class DeviceAdmin
             Console.WriteLine($"Approved one device for project {args[2]}: {fingerprint}");
             return;
         }
-        if (args.Length == 3 && args[1] == "revoke")
+        if (args.Length is 3 or 4 && args[1] == "revoke")
         {
-            new Store(dbPath).RevokeDevice(args[2]);
+            new Store(dbPath).RevokeDevice(args[2], args.Length == 4 ? args[3] : null);
             Console.WriteLine($"Revoked device for project {args[2]}");
             return;
         }
-        Console.Error.WriteLine("Use: device approve <project> <client-cert.pem> | device revoke <project>");
+        Console.Error.WriteLine("Use: device approve <project> <client-cert.pem> | device revoke <project> [certificate-fingerprint]");
     }
 }

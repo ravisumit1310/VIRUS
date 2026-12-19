@@ -1,77 +1,180 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JARVIS · System &amp; deployment guide</title>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JARVIS — Private AI, from request to release</title>
+<meta name="description" content="Explore a local-first AI assistant, its project controls, model routing and deployment pipeline.">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f6f5;color:#142e39;font:16px/1.55 system-ui,sans-serif}main,header>div{max-width:1140px;margin:auto;padding:0 5%}header{background:#102d39;color:white;padding:38px 0 32px;border-top:5px solid #57ddbc}small,b.label,summary,code,button{font:600 13px/1.5 ui-monospace,monospace}small,b.label{letter-spacing:.08em;text-transform:uppercase;color:#116859}header small{color:#76e3c7}h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(32px,5vw,55px);letter-spacing:-.05em;line-height:1.1;margin:20px 0}h2{font-size:30px;letter-spacing:-.035em;line-height:1.2}h3{font-size:18px}header p{color:#d1e2e6;max-width:700px}button{float:right;border:1px solid #71939b;background:transparent;color:white;padding:7px 12px;border-radius:6px;cursor:pointer}nav{display:flex;gap:10px 24px;flex-wrap:wrap;padding:20px 0;border-bottom:1px solid #cedad9}a{color:#04675d;text-underline-offset:4px}nav a{text-decoration:none;font-weight:650;font-size:14px}section{padding:36px 0;border-bottom:1px solid #cbd8d6}section>small{display:block;margin-bottom:7px}.panel,article,details{background:white;border:1px solid #d4dfdf;border-radius:12px;padding:20px;min-width:0}.panel{background-color:#eaf1f1;background-image:radial-gradient(#cbd9d9 .8px,transparent .8px);background-size:14px 14px;margin:18px 0}.flow{display:flex;align-items:stretch;gap:8px}.flow article{flex:1;display:flex;flex-direction:column;justify-content:center;padding:16px}.arrow{align-self:center;color:#127866;font-size:24px}.flow strong{font-size:18px}.flow span,article p,td,li{font-size:15px}.flow .hub{background:#123946;color:white}.hub small{color:#87ead3}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:14px;margin:16px 0}.plan{border:2px dashed #899db8}.plan small,.future{color:#475a98}.issue{border-left:4px solid #d98b29;background:#fff3df;padding:16px 20px;margin:16px 0;border-radius:5px}.issue b{color:#834506}.ok{color:#086757}.route{font-size:14px;font-weight:650;margin:14px 0 8px}.route:first-child{margin-top:0}code,td,span{overflow-wrap:anywhere}code{background:#e4eceb;padding:2px 4px;border-radius:4px}summary{cursor:pointer}details[open] summary{margin-bottom:14px}table{width:100%;border-collapse:collapse;text-align:left;background:white}td,th{padding:13px;vertical-align:top;border-bottom:1px solid #d8e1df}th{background:#193c48;color:white;font-size:14px}li+li{margin-top:8px}footer{padding:24px 0 48px;font-size:14px}article>:last-child{margin-bottom:0}
-@media(max-width:760px){.flow{flex-direction:column}.arrow{transform:rotate(90deg);line-height:1}.panel{padding:12px}td,th{padding:8px;font-size:13px}button{float:none;display:block;margin-bottom:12px}}
-@media print{button,nav{display:none}body{background:white;font-size:11pt}header,th,.flow .hub{background:white;color:#142e39}header p,header small,.hub small{color:#165952}section{padding:15px 0}.panel,article,tr,.issue{break-inside:avoid}main,header>div{padding:0}section+section{break-before:page}}
-</style>
-<header><div><button onclick="window.print()">Print / PDF</button><small>VIRUS / JARVIS　 •　 17 Dec 2026　 /　 Staging</small><h1>How JARVIS runs</h1><p>MI can get a reply from Gemma on Lenovo. The agent approval test failed. The public gateway is still offline.</p><small>Operations guide　 /　 Release 7e68fe8　 /　 Static snapshot</small></div></header>
-<main><nav><a href="#map">01 System</a><a href="#agent">02 Agent</a><a href="#voice">03 Voice &amp; NIM</a><a href="#deploy">04 Deployment</a><a href="#recover">05 Failover</a><a href="#next">06 Next steps</a></nav>
-<section id="map"><small>01 / Runtime</small><h2>Follow one chat request</h2>
-<p>The staging test starts on MI. The client certificate identifies the test device. MI checks the project before it sends a prompt to Lenovo.</p>
-<div class="panel"><div class="route ok">VERIFIED　 /　 Private staging path</div>
-<div class="flow"><article><small>Request</small><strong>MI test client</strong><span>deployment-smoke<br>HTTPS + client certificate</span></article><div class="arrow">→</div><article class="hub"><small>Ubuntu · MI</small><strong>.NET 10 gateway</strong><span>127.0.0.1:5187<br>Check access and capacity</span></article><div class="arrow">→</div><article><small>Tailscale</small><strong>Lenovo Serve</strong><span>100.116.133.36:11434<br>Only MI has access</span></article><div class="arrow">→</div><article><small>Windows · GPU</small><strong>Ollama / Gemma 4</strong><span>127.0.0.1:11435<br>RTX 4050 · 6 GB</span></article></div>
-<p class="route ok">← Reply　 •　 Ollama returns message.content. MI returns the answer to the authenticated client.</p>
-<div class="route future">PLANNED　 /　 Public entry</div><div class="flow"><article class="plan"><small>Client</small><strong>Approved device</strong><span>Mac or mobile • project certificate</span></article><div class="arrow">⇢</div><article class="plan"><small>HA Ubuntu</small><strong>HAProxy · TCP 8443</strong><span>jarvis.aptitutor.in • pass TLS through</span></article><div class="arrow">⇢</div><article class="plan"><small>Private link</small><strong>MI · TCP 5187</strong><span>MI terminates TLS and checks the original device certificate.</span></article></div></div>
-<div class="row"><article><small>Verified • MI</small><h3>One active gateway</h3><p>MI uses 100.110.80.26. The gateway runs under systemd. SQLite stores devices, tasks, approvals and events. MI launches the MCP tool host over standard input and output.</p></article>
-<article><small>Verified • Lenovo</small><h3>One model worker</h3><p>Gemma replied “OK”. Ollama reported 383 ms for this short request. This time excludes the full voice path. Direct access from the Mac timed out. PostgreSQL port 5432 stays blocked.</p></article>
-<article><small class="future">Pending • HA</small><h3>Public entry is offline</h3><p>Tailscale 1.106.6 is installed. Its state is NeedsLogin. HAProxy is inactive. MI has no Serve route. Nginx serves the existing sites on ports 80 and 443.</p></article></div>
-<details open><summary>MI staging settings · /etc/jarvis/staging.env</summary>
-<code>JARVIS_MODEL_URLS=http://100.116.133.36:11434</code><br><code>JARVIS_TEXT_MODEL=gemma4:e2b-it-q4_K_M</code><br><code>JARVIS_MODEL_CONCURRENCY=1</code><br><code>JARVIS_DEMO_MODE=0</code>
-<p>These are the settings in the switch script. The authenticated health and chat tests passed after the first connection attempt failed during restart. Keep the private keys on MI. The model digest starts with <code>b37049369adf</code>.</p></details></section>
-<section id="agent"><small>02 / Decision and control</small><h2>Chat passed. Approval is unresolved.</h2>
-<p>All project routes start with <code>/api/v1/projects/{project}</code>. The gateway checks the certificate fingerprint against the project record. A project limit controls how many requests can run.</p>
-<div class="panel"><div class="flow"><article><small>POST /agent/tasks</small><strong>Save objective</strong><span>MI creates a task in SQLite.</span></article><div class="arrow">→</div><article class="hub"><small>Up to five steps</small><strong>Ask Gemma</strong><span>Include verified tool results.</span></article><div class="arrow">→</div><article><small>MI validation</small><strong>Parse one JSON action</strong><span>Check the action, tool name and arguments.</span></article></div>
-<div class="route">↓ Select one valid action</div><div class="row"><article><small>Answer</small><h3>Return text</h3><p>Save the answer. Mark the task complete.</p></article><article><small>Read tool ↺</small><h3>Call MCP on MI</h3><p>Run system.health or demo.jobs. Return the result to the next planning step.</p></article><article><small>Write request</small><h3>Wait for a person</h3><p>Save the demo.submit summary and hash. Check the decision, project, task and hash before execution. Use the approval ID to prevent duplicate writes.</p></article></div></div>
-<div class="issue"><b>Failed staging test</b><br>Task <code>73e82f9c-ab1a-463e-b946-f6c8eec6a3bb</code> returned <code>failed</code>. The expected state was <code>awaiting_approval</code>. The test did not prove that an approved write can run. The cause is unknown.</div>
-<ol><li>On MI, use the deployment-smoke certificate to read <code>GET /agent/tasks/{id}</code> and <code>GET /agent/tasks/{id}/events</code> under the same project. Check the saved answer and the last event.</li><li>Compare the result with <code>Proposal.Parse</code> and <code>TaskEngine</code>. Check for a model request error, invalid JSON, an invalid summary, an MCP failure or the step limit. A native Ollama tool call can differ from the JSON text that MI expects.</li><li>Test a valid proposal, a rejected proposal and a repeated decision with demo tools. Confirm that no write runs before approval. Keep production disabled until these tests pass.</li></ol></section>
-<section id="voice"><small>03 / Proposed model routing</small><h2>Use Gemma for conversation</h2>
-<p>Start with the model that already answers on Lenovo. Add speech recognition and speech output on MI. Use a separate mode for tasks that can change data.</p>
-<div class="panel"><div class="route future">PROPOSED　 /　 Conversation mode</div><div class="flow"><article class="plan"><small>01 · Listen</small><strong>Whisper base</strong><span>MI converts WAV audio to text.</span></article><div class="arrow">⇢</div><article class="hub"><small>02 · Select on MI</small><strong>Conversation or task?</strong><span>Use chat for speech. Require explicit task mode for tools.</span></article><div class="arrow">⇢</div><article><small>03 · Reply</small><strong>Gemma 4 E2B</strong><span>Lenovo returns a short answer.</span></article><div class="arrow">⇢</div><article class="plan"><small>04 · Speak</small><strong>Supertonic 3</strong><span>MI returns audio to the client.</span></article></div></div>
-<p><b>Current voice code.</b> POST /voice accepts up to 10,000,000 bytes. MI sends WAV to <code>JARVIS_STT_URL</code>. It sends the transcript to the task engine. If an answer exists, MI can send it to <code>JARVIS_TTS_URL</code> and return Base64 audio. Supertonic ran locally. The complete voice route has no passing test yet.</p>
-<p>Test multilingual Whisper base with your usual languages and microphone. Measure time to the first spoken word and check names and numbers. If transcription changes a command, display the transcript for correction before any action.</p>
-<div class="panel"><div class="route future">PROPOSED　 /　 Large tasks and external APIs</div><div class="flow"><article class="plan"><small>MI policy</small><strong>Check permission</strong><span>Project allows cloud use and the user selects a large task.</span></article><div class="arrow">⇢</div><article class="plan"><small>MI provider client</small><strong>Remove secrets</strong><span>Check destination, token budget and timeout. Send only required text.</span></article><div class="arrow">⇢</div><article class="plan"><small>NVIDIA hosted NIM</small><strong>Nemotron 3 Super</strong><span>Trial for long analysis, code review and planning.</span></article></div><p class="route">↩ MI checks the reply against the same tool and approval rules. Only MI can call external application APIs.</p></div>
-<p>Build a separate .NET provider client on MI. Ollama uses <code>/api/chat</code>. The NVIDIA client uses <code>https://integrate.api.nvidia.com/v1/chat/completions</code> and reads <code>choices[0].message.content</code>. Test <code>nvidia/nemotron-3-super-120b-a12b</code> with sample data. Verify account access, limits and costs before use.</p>
-<p>Keep the API key in protected MI credentials. Start with cloud use off. A local outage must never send private prompts to a provider automatically. Keep provider keys off HA, Lenovo, clients and build artifacts. Add search, calendar and document tools on MI with separate permissions. Require approval for changes.</p></section>
-<section id="deploy"><small>04 / Delivery</small><h2>From a Git push to a running release</h2>
-<p>GitHub Actions reads <code>.github/workflows/pipeline.yml</code>. GitHub provides an Ubuntu runner for the build. The MI server runs the published files. A Git pull on MI only updates the source checkout.</p>
-<div class="panel"><div class="route ok">COMMITTED WORKFLOW　 /　 Build and package</div><div class="flow"><article><small>Mac</small><strong>Push to main</strong><span>A pull request also starts checks.</span></article><div class="arrow">→</div><article><small>GitHub runner</small><strong>Build .NET 10</strong><span>SDK 10.0.401 • locked NuGet packages</span></article><div class="arrow">→</div><article><small>Checks</small><strong>Test the release</strong><span>Device rules, worker failures, limits, archive and rollback</span></article><div class="arrow">→</div><article><small>30 days</small><strong>Save artifact</strong><span>jarvis-&lt;SHA&gt;<br>Archive + SHA-256</span></article></div>
-<div class="route">↓ Deploy only if the build passes and the target is enabled</div>
-<div class="flow"><article><small>GitHub identity</small><strong>OIDC → Tailscale</strong><span>tag:ci can reach MI SSH on port 22.</span></article><div class="arrow">→</div><article><small>Secure copy</small><strong>Transfer to MI</strong><span>Check host key and checksum. Use virus-deploy.</span></article><div class="arrow">→</div><article class="hub"><small>MI · systemd</small><strong>Switch current</strong><span>Activate the SHA directory and restart the service.</span></article><div class="arrow">→</div><article><small>Smoke test</small><strong>Health + chat</strong><span>Use the approved certificate. Keep the release if both pass.</span></article></div>
-<div class="route future">LOCAL CHANGE　 /　 Awaiting commit and push</div><div class="flow"><article class="plan"><small>Parallel edge check</small><strong>Validate HAProxy on Ubuntu 24.04</strong><span>Check the bootstrap script and save jarvis-edge-&lt;SHA&gt; when the config exists.</span></article><div class="arrow">⇢</div><article class="plan"><small>MI deployment gate</small><strong>Wait for build and edge checks</strong><span>The workflow has no job to install HAProxy or update Lenovo.</span></article></div></div>
-<table><thead><tr><th>Trigger</th><th>Result</th></tr></thead><tbody>
-<tr><td>Pull request</td><td>Build and test only.</td></tr><tr><td>Push to main</td><td>Deploy to MI staging if <code>JARVIS_AUTO_STAGING=true</code>. The current GitHub variable value was not verified.</td></tr>
-<tr><td>Manual run</td><td>Select staging or production and a commit on main. Production also requires <code>JARVIS_PRODUCTION_READY=true</code>. Keep this gate closed.</td></tr></tbody></table>
-<h3 style="margin-top:22px">What changes on MI?</h3>
-<p>The archive contains <code>gateway/</code> with Jarvis.Middleware and Jarvis.Flow, and <code>mcp/</code> with Jarvis.Mcp. The active link is <code>/opt/jarvis/staging/current</code>. The service is <code>jarvis-gateway@staging</code>. Configuration, certificates and SQLite stay outside release directories. The Gemma switch was a separate MI configuration change.</p>
-<div class="issue"><b>Rollback path</b><br>New release fails → restore the previous release link if available → restart → repeat the tests → report the restored SHA → GitHub rebuilds that commit and stores a checked artifact. The restored binary stays active. A failed recovery requires operator action.</div>
-<p>For manual recovery, run <b>Roll back JARVIS</b> and select staging. Confirm the active SHA and check chat. A Git revert creates a new commit. A release rollback does not restore an environment file or database. Use the saved pre-Gemma configuration if the model switch caused the fault.</p></section>
-<section id="recover"><small>05 / Availability</small><h2>What happens when a component fails?</h2>
-<p>One edge, one MI gateway and one model worker give no machine redundancy. HAProxy can balance traffic only when it has multiple healthy gateways. Select a fault to see its effect. This is a simulation.</p>
-<label for="fault">Failure scenario　</label><select id="fault" style="max-width:100%;font:inherit;padding:8px;border-radius:6px"></select><div class="issue" id="effect" aria-live="polite"></div>
-<table id="matrix"><thead><tr><th>Failure</th><th>Current effect</th><th>Recovery to prepare</th></tr></thead><tbody>
-<tr><td>Lenovo offline</td><td>Chat can return 503. The pool can try other configured workers, but only one is set.</td><td>Start a second compatible worker on a separate host. Check the model and digest before routing. Test reboot recovery on Windows.</td></tr>
-<tr><td>Model busy</td><td>One request can use Gemma. The worker waits up to five seconds for capacity. Chat can return 503.</td><td>Limit the queue. Return a retry delay. Retry read requests with a time limit. Do not repeat a write with unknown results.</td></tr>
-<tr><td>MI offline</td><td>Authentication, tasks and external calls stop. Lenovo cannot serve clients directly.</td><td>Restore MI first. For host failover add a standby MI with synchronized approval state, shared limits and tested storage. Keep external calls on the designated MI owner only.</td></tr>
-<tr><td>HA offline</td><td>The private MI test still works. A future public path through one HA host will stop.</td><td>Add a second edge and monitored DNS failover. Test TLS and device denial on both paths.</td></tr>
-<tr><td>Storage failure</td><td>MI needs SQLite for authorization and task state. Stop protected operations if checks fail.</td><td>Test encrypted backup restores. Before PostgreSQL cutover, add Npgsql, migrate data and verify approvals. A database on Lenovo shares its failure risk with Gemma.</td></tr>
-<tr><td>Speech failure</td><td>Speech calls can fail or return no audio.</td><td>Offer text chat. Preserve a completed task if audio output fails. Do not repeat the task to regenerate speech.</td></tr>
-<tr><td>NIM unavailable</td><td>No current impact. The provider is still planned.</td><td>For a timeout or quota error, pause cloud calls. Offer local processing if the prompt fits. Otherwise defer the task.</td></tr>
-<tr><td>Bad release</td><td>The release script tries the previous build after a failed smoke test.</td><td>Keep two verified releases. Add an approval test to the deployment gate after the failed case is fixed.</td></tr>
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:#f6f7f2;color:#142526;font:16px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;--mint:#9efad1;--ink:#0b2024;--green:#07644e;--line:#cdd7d1}
+main,header,footer{width:min(1160px,90%);margin:auto}
+a{color:inherit;text-decoration:none}button,summary{cursor:pointer}button{font:inherit;color:inherit}
+.dark{background:var(--ink);color:#f6faf6;overflow:hidden}
+header,nav,.row,.tabs,footer{display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+header,footer,.row{justify-content:space-between}
+header{padding:23px 0;border-bottom:1px solid #ffffff24;position:relative;z-index:1}
+.logo{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:.18em;font-size:20px}
+nav,button,.cta{font-size:14px;font-weight:600}nav{color:#bed2cf}nav a:hover,.dark .tag{color:var(--mint)}
+button,.cta{padding:12px 19px;border:1px solid #ffffff40;border-radius:8px;background:transparent}
+.cta{display:inline-block;background:var(--mint);color:var(--ink);margin-top:13px}
+.cta:hover,header button:hover{background:white;color:var(--ink)}
+.hero{width:min(1160px,90%);margin:auto;position:relative;padding:92px 0 88px}
+.copy{position:relative;z-index:1;width:54%}
+.tag,small,code,pre,.num{font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
+.tag,small,.num{letter-spacing:.1em;text-transform:uppercase;font-weight:600}
+.tag,.num{color:var(--green)}
+h1,h2,h3,p{margin:0}h1,h2,h3{line-height:1.06;letter-spacing:-.05em}
+h1{font-size:clamp(52px,6.65vw,94px);margin:24px 0}
+h1 span{color:var(--mint)}p{color:#485e5b;margin:12px 0;max-width:68ch}
+.copy p{color:#bdd1ce;font-size:19px;max-width:460px}
+.art{position:absolute;right:-5%;top:50%;transform:translateY(-50%);width:58%;margin:0}
+svg{display:block;width:100%}.art figcaption{text-align:center;color:#a4cbc1}
+.strip{width:min(1160px,90%);margin:auto;border-top:1px solid #ffffff24;padding:24px 0;color:#c5dad4;font-size:14px;position:relative}
+.strip b{color:white}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mint);margin-right:8px}
+section{padding:72px 0;border-bottom:1px solid var(--line)}
+h2{font-size:clamp(34px,4vw,56px);margin:14px 0 20px}h3{font-size:23px;letter-spacing:-.035em}
+.tabs{gap:6px;margin:28px 0 16px}.tabs button{border-color:var(--line)}
+.tabs button[aria-pressed=true],.tabs button:hover{background:var(--ink);color:white}
+.panel{background:white;border:1px solid var(--line);border-radius:18px;padding:32px}
+.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:34px}
+.node{position:relative;padding:18px 0;border-top:3px solid #69bf9e}
+.node:not(:last-child):after{content:'→';position:absolute;right:-26px;top:38px;color:var(--green);font-size:22px}
+.node h3{margin:10px 0}.node p,td,.step p{font-size:15px}
+.note{background:#e4f4eb;border-radius:10px;padding:18px 22px;color:#184937;margin:12px 0 0;max-width:none}
+pre{background:#10292e;color:#bff8dd;padding:20px;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:10px;font-size:14px;margin:16px 0 0}
+code{font-size:.9em;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;margin-top:28px;text-align:left}
+td,th{padding:18px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:#4e6660}td:first-child{font-weight:650;width:24%}td:nth-child(2){width:19%}
+.badge{display:inline-block;padding:4px 10px;border-radius:6px;font-weight:650;font-size:12px;background:#d7f3e4;color:#105b43;white-space:nowrap}
+.wait{background:#fff0cd;color:#794508}.later{background:#e4e9f7;color:#374987}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-top:32px}
+.step{padding:24px;border:1px solid var(--line);border-radius:14px;background:white}
+.step h3{margin:18px 0 12px}.step:first-child{background:var(--ink);color:white}.step:first-child p,.step:first-child small{color:#bde6d6}
+details{border-bottom:1px solid var(--line);padding:18px 0;break-inside:avoid}
+summary{font-weight:650;font-size:18px}summary::marker{color:var(--green)}
+details p{max-width:87ch}ol{padding-left:23px}li{margin-bottom:10px}
+footer{padding:32px 0;font-size:14px}footer a{text-decoration:underline}
+#paper{display:none}
+@media(max-width:920px){.steps{grid-template-columns:1fr 1fr}.panel{padding:20px}nav{gap:12px}.copy p{font-size:17px}}
+@media(max-width:760px){header{gap:14px}nav{order:3;width:100%;justify-content:space-between;font-size:13px}.hero{padding:46px 0 14px}.copy{width:100%}.art{position:relative;width:100%;right:auto;top:auto;transform:none}.strip{gap:12px}.flow,.steps{grid-template-columns:1fr}.node:not(:last-child):after{content:'↓';top:auto;bottom:-22px;left:0}.node{padding:10px 0}.node p{margin:6px 0}.tabs button{padding:9px 12px}section{padding:44px 0}thead{display:none}tr{display:block;padding:14px 0;border-bottom:1px solid var(--line)}td,td:first-child,td:nth-child(2){display:block;width:auto;border:0;padding:4px 0}td:nth-child(2){float:right}td:first-child{display:inline-block}td:last-child{clear:both}h1{font-size:clamp(44px,11vw,72px)}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{*{color:#102526!important;background:white!important}header,footer,.hero,main,.strip{width:100%}button,nav,.cta,.art,.tabs,#demo{display:none}#paper{display:block}.copy{width:100%}.hero,section{padding:18px 0}h1{font-size:40px}h2{font-size:28px}h2,h3{break-after:avoid}.panel,tr,.step,pre{break-inside:avoid}.steps{grid-template-columns:1fr 1fr}pre{border:1px solid #aaa}.dark{overflow:visible}}
+</style></head>
+<body id="top">
+<div class="dark"><header>
+<a class="logo" href="#top"><svg style="width:34px" viewBox="0 0 36 36" aria-hidden="true"><g fill="none" stroke="#9efad1" stroke-width="3"><circle cx="18" cy="18" r="15" stroke-dasharray="75 20" transform="rotate(10 18 18)"/><path d="M10 19a8 8 0 0 0 16 0V6"/></g></svg>JARVIS</a>
+<nav><a href="#flow">Request flow</a><a href="#status">Status</a><a href="#release">Deployment</a><a href="#guide">Guide</a><a href="#cli">CLI plan</a></nav>
+<button onclick="window.print()">Print / PDF ↗</button></header>
+<div class="hero"><div class="copy">
+<div class="tag">Personal AI system &nbsp; / &nbsp; Field guide 01</div>
+<h1>Local by default.<br><span>Cloud by choice.</span></h1>
+<p>JARVIS runs everyday conversations on your own GPU. You decide which projects can send larger tasks to an external model.</p>
+<a class="cta" href="#flow">Trace a request &nbsp; ↓</a>
+</div>
+<figure class="art">
+<svg viewBox="0 0 600 480" role="img" aria-label="A sculpted mesh of twisting mint rings around a central point, representing the JARVIS router">
+<defs><radialGradient id="glow"><stop stop-color="#1c7465" stop-opacity=".65"/><stop offset="1" stop-color="#0b2024" stop-opacity="0"/></radialGradient>
+<linearGradient id="wire" x2="1" y2=".7"><stop stop-color="#4a9aa7"/><stop offset=".45" stop-color="#c3ffce"/><stop offset="1" stop-color="#24b9a9"/></linearGradient>
+<pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".9" fill="#88dabb" opacity=".25"/></pattern></defs>
+<ellipse cx="300" cy="240" rx="300" ry="240" fill="url(#glow)"/><path fill="url(#grid)" d="M30 30h540v420H30z"/>
+<g transform="translate(300 240)" fill="none"><g stroke="#9efad1" opacity=".32"><circle r="220" stroke-dasharray="2 6"/><circle r="206"/><path d="M-268 0h536M0-235v470" stroke-dasharray="4 8"/></g>
+<g id="mesh" stroke="url(#wire)" stroke-width=".95" opacity=".88"><ellipse rx="198.0" ry="69.0" transform="rotate(17.00)"/><ellipse rx="197.3" ry="73.7" transform="rotate(18.88)"/><ellipse rx="195.3" ry="78.2" transform="rotate(20.75)"/><ellipse rx="192.1" ry="82.3" transform="rotate(22.62)"/><ellipse rx="187.7" ry="86.0" transform="rotate(24.50)"/><ellipse rx="182.4" ry="89.0" transform="rotate(26.38)"/><ellipse rx="176.4" ry="91.2" transform="rotate(28.25)"/><ellipse rx="169.8" ry="92.5" transform="rotate(30.12)"/><ellipse rx="163.0" ry="93.0" transform="rotate(32.00)"/><ellipse rx="156.2" ry="92.5" transform="rotate(33.88)"/><ellipse rx="149.6" ry="91.2" transform="rotate(35.75)"/><ellipse rx="143.6" ry="89.0" transform="rotate(37.62)"/><ellipse rx="138.3" ry="86.0" transform="rotate(39.50)"/><ellipse rx="133.9" ry="82.3" transform="rotate(41.38)"/><ellipse rx="130.7" ry="78.2" transform="rotate(43.25)"/><ellipse rx="128.7" ry="73.7" transform="rotate(45.12)"/><ellipse rx="128.0" ry="69.0" transform="rotate(47.00)"/><ellipse rx="128.7" ry="64.3" transform="rotate(48.88)"/><ellipse rx="130.7" ry="59.8" transform="rotate(50.75)"/><ellipse rx="133.9" ry="55.7" transform="rotate(52.62)"/><ellipse rx="138.3" ry="52.0" transform="rotate(54.50)"/><ellipse rx="143.6" ry="49.0" transform="rotate(56.38)"/><ellipse rx="149.6" ry="46.8" transform="rotate(58.25)"/><ellipse rx="156.2" ry="45.5" transform="rotate(60.12)"/><ellipse rx="163.0" ry="45.0" transform="rotate(62.00)"/><ellipse rx="169.8" ry="45.5" transform="rotate(63.88)"/><ellipse rx="176.4" ry="46.8" transform="rotate(65.75)"/><ellipse rx="182.4" ry="49.0" transform="rotate(67.62)"/><ellipse rx="187.7" ry="52.0" transform="rotate(69.50)"/><ellipse rx="192.1" ry="55.7" transform="rotate(71.38)"/><ellipse rx="195.3" ry="59.8" transform="rotate(73.25)"/><ellipse rx="197.3" ry="64.3" transform="rotate(75.12)"/><ellipse rx="198.0" ry="69.0" transform="rotate(77.00)"/><ellipse rx="197.3" ry="73.7" transform="rotate(78.88)"/><ellipse rx="195.3" ry="78.2" transform="rotate(80.75)"/><ellipse rx="192.1" ry="82.3" transform="rotate(82.62)"/><ellipse rx="187.7" ry="86.0" transform="rotate(84.50)"/><ellipse rx="182.4" ry="89.0" transform="rotate(86.38)"/><ellipse rx="176.4" ry="91.2" transform="rotate(88.25)"/><ellipse rx="169.8" ry="92.5" transform="rotate(90.12)"/><ellipse rx="163.0" ry="93.0" transform="rotate(92.00)"/><ellipse rx="156.2" ry="92.5" transform="rotate(93.87)"/><ellipse rx="149.6" ry="91.2" transform="rotate(95.75)"/><ellipse rx="143.6" ry="89.0" transform="rotate(97.62)"/><ellipse rx="138.3" ry="86.0" transform="rotate(99.50)"/><ellipse rx="133.9" ry="82.3" transform="rotate(101.38)"/><ellipse rx="130.7" ry="78.2" transform="rotate(103.25)"/><ellipse rx="128.7" ry="73.7" transform="rotate(105.12)"/><ellipse rx="128.0" ry="69.0" transform="rotate(107.00)"/><ellipse rx="128.7" ry="64.3" transform="rotate(108.88)"/><ellipse rx="130.7" ry="59.8" transform="rotate(110.75)"/><ellipse rx="133.9" ry="55.7" transform="rotate(112.62)"/><ellipse rx="138.3" ry="52.0" transform="rotate(114.50)"/><ellipse rx="143.6" ry="49.0" transform="rotate(116.38)"/><ellipse rx="149.6" ry="46.8" transform="rotate(118.25)"/><ellipse rx="156.2" ry="45.5" transform="rotate(120.13)"/><ellipse rx="163.0" ry="45.0" transform="rotate(122.00)"/><ellipse rx="169.8" ry="45.5" transform="rotate(123.88)"/><ellipse rx="176.4" ry="46.8" transform="rotate(125.75)"/><ellipse rx="182.4" ry="49.0" transform="rotate(127.62)"/><ellipse rx="187.7" ry="52.0" transform="rotate(129.50)"/><ellipse rx="192.1" ry="55.7" transform="rotate(131.38)"/><ellipse rx="195.3" ry="59.8" transform="rotate(133.25)"/><ellipse rx="197.3" ry="64.3" transform="rotate(135.12)"/><ellipse rx="198.0" ry="69.0" transform="rotate(137.00)"/><ellipse rx="197.3" ry="73.7" transform="rotate(138.88)"/><ellipse rx="195.3" ry="78.2" transform="rotate(140.75)"/><ellipse rx="192.1" ry="82.3" transform="rotate(142.62)"/><ellipse rx="187.7" ry="86.0" transform="rotate(144.50)"/><ellipse rx="182.4" ry="89.0" transform="rotate(146.38)"/><ellipse rx="176.4" ry="91.2" transform="rotate(148.25)"/><ellipse rx="169.8" ry="92.5" transform="rotate(150.13)"/><ellipse rx="163.0" ry="93.0" transform="rotate(152.00)"/><ellipse rx="156.2" ry="92.5" transform="rotate(153.87)"/><ellipse rx="149.6" ry="91.2" transform="rotate(155.75)"/><ellipse rx="143.6" ry="89.0" transform="rotate(157.62)"/><ellipse rx="138.3" ry="86.0" transform="rotate(159.50)"/><ellipse rx="133.9" ry="82.3" transform="rotate(161.38)"/><ellipse rx="130.7" ry="78.2" transform="rotate(163.25)"/><ellipse rx="128.7" ry="73.7" transform="rotate(165.12)"/><ellipse rx="128.0" ry="69.0" transform="rotate(167.00)"/><ellipse rx="128.7" ry="64.3" transform="rotate(168.88)"/><ellipse rx="130.7" ry="59.8" transform="rotate(170.75)"/><ellipse rx="133.9" ry="55.7" transform="rotate(172.62)"/><ellipse rx="138.3" ry="52.0" transform="rotate(174.50)"/><ellipse rx="143.6" ry="49.0" transform="rotate(176.38)"/><ellipse rx="149.6" ry="46.8" transform="rotate(178.25)"/><ellipse rx="156.2" ry="45.5" transform="rotate(180.12)"/><ellipse rx="163.0" ry="45.0" transform="rotate(182.00)"/><ellipse rx="169.8" ry="45.5" transform="rotate(183.88)"/><ellipse rx="176.4" ry="46.8" transform="rotate(185.75)"/><ellipse rx="182.4" ry="49.0" transform="rotate(187.62)"/><ellipse rx="187.7" ry="52.0" transform="rotate(189.50)"/><ellipse rx="192.1" ry="55.7" transform="rotate(191.38)"/><ellipse rx="195.3" ry="59.8" transform="rotate(193.25)"/><ellipse rx="197.3" ry="64.3" transform="rotate(195.12)"/></g>
+<circle r="17" stroke="#9efad1"/><circle r="6" fill="#ddffe0"/><circle cx="206" r="4" fill="#9efad1"/><circle cx="-206" r="4" fill="#9efad1"/></g></svg>
+<figcaption><small>01 &nbsp; / &nbsp; Model routing &nbsp; · &nbsp; MI gateway</small></figcaption></figure></div>
+<div class="strip row"><span><i class="dot"></i><b>Staging</b> · Local chat verified</span><span>Release <b>12</b> &nbsp; / &nbsp; 18 Dec 2026</span><span>Recorded status · No live monitoring</span></div></div>
+<main>
+<section id="flow"><div class="tag">01 / Interactive architecture</div><h2>Where does a request go?</h2>
+<p>Select a route to see what leaves the gateway. These examples run in your browser. They send no data.</p>
+<div class="tabs" role="group" aria-label="Request type"><button aria-pressed="true">Local chat</button><button aria-pressed="false">Large task</button><button aria-pressed="false">Agent approval</button><button aria-pressed="false">Voice</button></div>
+<div id="demo" class="panel" aria-live="polite">
+<div class="flow"><div class="node"><small>01 / Device</small><h3>Client</h3><p>Send a request with the device certificate and project ID.</p></div>
+<div class="node"><small>02 / Edge</small><h3>HAProxy</h3><p>Forward encrypted traffic to MI over Tailscale. The edge listener is private.</p></div>
+<div class="node"><small>03 / MI</small><h3 id="route">Local router</h3><p id="policy">Check project access and capacity. Select Ollama by default.</p></div>
+<div class="node"><small id="place">04 / Lenovo</small><h3 id="target">Gemma 4</h3><p id="result">Generate the answer on the Windows laptop. MI returns the text to the client.</p></div></div>
+<p id="state" class="note">Verified on MI · The staging chat test reached Gemma. Public access remains pending.</p>
+<pre id="sample">POST /api/v1/projects/{project}/chat
+{"message":"Explain this build error."}</pre></div>
+<div id="paper"></div>
+<noscript>Local chat uses Gemma. The status table below describes cloud, agent and voice support.</noscript>
+</section>
+<section id="status"><div class="tag">02 / Release inventory</div><h2>What works today</h2>
+<p>Release 12 passed four pipeline jobs. The deployment check covers gateway health and chat. Each additional capability has its own acceptance test.</p>
+<table><thead><tr><th>Capability</th><th>Evidence</th><th>Scope and limits</th></tr></thead><tbody>
+<tr><td>Private edge</td><td><span class="badge">Verified</span></td><td>HAProxy passes TLS to MI. The listener accepts loopback traffic only. A public hostname, certificate plan and an external device test remain open.</td></tr>
+<tr><td>Project access</td><td><span class="badge">Verified</span></td><td>MI checks the device certificate and project. The operator approves one device per project. A deployment test certificate does not grant access to other projects.</td></tr>
+<tr><td>Local chat</td><td><span class="badge">Verified</span></td><td>MI calls Ollama on Lenovo. Gemma 4 E2B runs with a quantized model on a laptop with 6 GB of GPU memory. Keep the model endpoint private.</td></tr>
+<tr><td>Request limits</td><td><span class="badge">Tested locally</span></td><td>Chat and agent calls share worker capacity. MI also limits each project. Cloud providers have individual concurrency and request budgets. Limits apply to one gateway process.</td></tr>
+<tr><td>Agent approval</td><td><span class="badge wait">Live test due</span></td><td>Structured JSON fixed the reproduced formatting issue. Automated checks cover approval, denial, wrong project and replay. Confirm the full staging path with a harmless demo task.</td></tr>
+<tr><td>NVIDIA NIM</td><td><span class="badge wait">Setup due</span></td><td>The OpenAI-compatible adapter is deployed. Tests used a simulated response. MI still needs its credential, approved origin, model and project settings. No live response is confirmed.</td></tr>
+<tr><td>Voice</td><td><span class="badge wait">Partial</span></td><td>Supertonic 3 generated speech in isolation. The gateway accepts WAV input. Connect transcription and synthesis services, then test a full conversation.</td></tr>
+<tr><td>Task storage</td><td><span class="badge">In use</span></td><td>SQLite on MI stores task state, approvals, events and device records. PostgreSQL on Lenovo remains a migration target.</td></tr>
+<tr><td>Agent handoff</td><td><span class="badge later">Planned</span></td><td>Specialist roles, resumable checkpoints and semantic retrieval remain on the roadmap.</td></tr>
 </tbody></table></section>
-<section id="next"><small>06 / Operations checklist</small><h2>Next steps in order</h2><ol>
-<li><b>Resolve the failed approval.</b> Read the task events. Test refusal, duplicate decisions and a successful demo approval. Keep a trace of the result.</li>
-<li><b>Check Windows startup.</b> After an approved reboot, verify the Gemma backend and Serve route before login. Run tags and chat from MI. Confirm Mac access still fails.</li>
-<li><b>Complete the private edge.</b> Add tag:edge ownership and allow the edge to reach only MI TCP 5187. Review the existing Mac-to-MI wildcard grant before enabling MI Serve. Preserve administrative SSH. Join HA, verify its identity and forward TCP to MI loopback. Deny HA access to Lenovo.</li>
-<li><b>Test public TLS.</b> Stage HAProxy on 8443. Issue a certificate on MI for jarvis.aptitutor.in. Keep the loopback smoke check valid with a matching name and trust chain. Verify DNS and renewal. Test an approved device and a rejected device before opening traffic. Preserve Nginx on 443.</li>
-<li><b>Add conversation and large tasks.</b> Measure voice latency. Pilot NIM with a project allowlist. Confirm cloud routing stays off for private projects. Test timeout recovery.</li>
-<li><b>Extend delivery.</b> Commit the edge checks. Add a separate restricted edge deployment with config rollback. Version Lenovo setup scripts separately. Keep model weights and database contents outside CI.</li></ol>
-<details open><summary>Evidence and reference material</summary><p>Snapshot based on the MI staging output, systemd checks, Tailscale status, direct Ollama test and local repository. This page makes no network requests. The status does not refresh automatically.</p>
-<p>Repository paths — middleware/Services/{ModelPool,TaskEngine,Speech}.cs · Ai_Flow/Contracts/Proposal.cs · middleware/Controllers/VoiceController.cs · middleware/deploy/jarvis-release.sh · .github/workflows/{pipeline,rollback}.yml</p>
-<a href="https://ollama.com/library/gemma4/tags">Gemma variants</a> · <a href="https://github.com/openai/whisper">Whisper models</a> · <a href="https://build.nvidia.com/nvidia/nemotron-3-super-120b-a12b">NVIDIA hosted model and API</a> · <a href="https://tailscale.com/docs/reference/tailscale-cli/serve">Tailscale Serve</a></details></section>
-<footer>JARVIS　 /　 Internal operations guide　 •　 Simplified technical English, adapted from ASD-STE100 conventions. Update after each deployment or network change.</footer></main>
+<section id="release"><div class="tag">03 / Continuous delivery</div><h2>One push. Two deployment targets.</h2>
+<p>Git stores the source. GitHub Actions reads the workflow and starts temporary Linux runners. They build the software and send the release files to the servers.</p>
+<div class="steps">
+<div class="step"><small>01 / Mac</small><h3>Merge to main</h3><p>Review the changes and push the merge. The commit ID identifies the release.</p></div>
+<div class="step"><small>02 / GitHub</small><h3>Run two jobs</h3><p><b>build</b> tests and packages the .NET 10 gateway and MCP tools. <b>edge_check</b> validates the HAProxy configuration in parallel.</p></div>
+<div class="step"><small>03 / MI</small><h3>Activate staging</h3><p><b>deploy</b> uses private SSH, checks the archive, switches the active release and restarts the service. Health and chat must pass.</p></div>
+<div class="step"><small>04 / HA VM</small><h3>Update the edge</h3><p><b>deploy_edge</b> runs after MI succeeds. The edge accepts permitted configuration changes. Model weights stay on Lenovo.</p></div>
+</div>
+<p class="note"><b>Release 12</b> · All four jobs passed in 1 minute 51 seconds. The Node.js 20 warnings concerned workflow actions. The Node.js 24 updates are prepared locally. Confirm them on the next run.</p>
+<details><summary>What controls automatic deployment?</summary><p>For pushes to main, set <code>JARVIS_AUTO_STAGING</code> and <code>JARVIS_AUTO_EDGE</code> to <code>true</code> in GitHub Actions variables. The edge job depends on a successful staging deployment. A pull on a VM does not trigger this pipeline.</p><p>The initial server setup installs the runtime, service units, network access and deployment permissions. A routine push does not install models, change API credentials or promote staging to production.</p></details>
+<details><summary>How do I restore a previous release?</summary><ol><li>If the new gateway fails its startup or smoke test, the release script tries to restore the previous release when one exists.</li><li>Check the active commit and the health and chat results. When the script reports a rollback commit, Actions rebuilds that source and saves a separate artifact.</li><li>For a manual recovery, run the rollback workflow for the intended environment. Confirm the restored commit. Check the edge configuration separately.</li><li>Correct or revert the faulty source before the next main push. A binary rollback does not restore database records, keys or environment settings.</li></ol></details>
+</section>
+<section id="guide"><div class="tag">04 / Operator guide</div><h2>Prove each route works</h2><p>Use an approved test device and synthetic text. The examples omit hostnames, keys and certificate paths. Replace <code>{project}</code> with the approved project ID.</p>
+<details open><summary>01 &nbsp; Establish the local baseline</summary><p>Send an authenticated GET to <code>/api/v1/projects/{project}/health</code>. Confirm the project and available worker count. Then send the local chat example. Expect a nonempty answer and <code>provider: ollama</code>. Health alone cannot prove that the model responds.</p></details>
+<details><summary>02 &nbsp; Check agent approval without a real submission</summary><p>Use the Agent approval example above. Expect <code>awaiting_approval</code>. Read the task and its events before you decide.</p><pre>GET  /api/v1/projects/{project}/agent/tasks/{id}
+GET  /api/v1/projects/{project}/agent/tasks/{id}/events
+POST /api/v1/projects/{project}/approvals/{approvalId}
+{"taskId":"…","payloadSha256":"…","decision":"deny"}</pre><p>Use the returned identifiers and hash. Expect <code>cancelled</code>. A repeated decision must fail. The allowed tools check health, list sample jobs and simulate a submission. The agent has a five-step limit. It cannot apply a code patch.</p></details>
+<details><summary>03 &nbsp; Activate NVIDIA on MI</summary><ol><li>Follow the repository guide <code>middleware/deploy/NIM.md</code>. Start from <code>nim.env.example</code>. Verify the complete HTTPS endpoint and model ID with the provider.</li><li>Store the key as a systemd credential on MI. Pin the approved origin separately. Enable the provider for one test project and restart staging.</li><li>Repeat the local baseline. Send the Large task example. Check that the response names <code>nim</code> and the selected model. Test a project without cloud permission and expect HTTP 403.</li><li>For agent tasks, review which tool results may leave MI. A large agent request can send the objective and previous results to the provider.</li></ol><p>The starter limits are one concurrent cloud call, five calls per minute and 2,048 output tokens. These are local settings. Check provider quotas separately. Disable the route and retest local chat if verification fails.</p></details>
+<details><summary>04 &nbsp; Diagnose a failure</summary><p><b>403 on a large task</b> · Check the project list, enabled provider and route. Keep the request local unless you have permission to send it externally.</p><p><b>429 on chat</b> · Wait for capacity or the rate window. A single agent task can use several model calls. Check its status before you submit it again.</p><p><b>503 or an unavailable worker</b> · Check the gateway, private link and Ollama service. The pool can try another configured local worker. Only one Lenovo host is confirmed. No request switches to cloud automatically.</p><p><b>MI or edge outage</b> · Restore the affected service and verify its downstream connection. The current design has one edge and one MI gateway. Either can interrupt service. A second independent gateway is a future option.</p></details>
+</section>
+<section><div class="tag">05 / Roadmap</div><h2>From chat to resumable work</h2><p>Complete live approval and cloud checks first. Add each new service only when its recovery procedure is ready.</p>
+<div class="steps">
+<div class="step"><small>05 / Storage</small><h3>Save progress</h3><p>Move state to PostgreSQL. Test backup and restore. Keep one writer and record each action before execution.</p></div>
+<div class="step"><small>06 / Agents</small><h3>Hand off tasks</h3><p>Give planning, diagnostics, schema review and patch proposals separate permissions. Resume from a versioned checkpoint.</p></div>
+<div class="step"><small>07 / Retrieval</small><h3>Find evidence</h3><p>Generate embeddings locally. Use pgvector to search code and logs by project and revision. Remove sensitive data first.</p></div>
+<div class="step"><small>08–09 / Scale</small><h3>Expand carefully</h3><p>Test compatible providers through MI. Consider Redis only if measurements show that coordination slows down tasks.</p></div></div>
+</section>
+<section id="cli"><div class="tag">06 / Client</div><h2>JARVIS CLI</h2>
+<p>A plain, interactive terminal client with an 80s terminal style. It uses the authenticated MI API for chat and tasks.</p>
+<div class="steps">
+<div class="step"><small>01 / Interface</small><h3>Interactive prompt</h3><p>Start a session with a simple banner and readable text. Support help and exit.</p></div>
+<div class="step"><small>02 / Commands</small><h3>Chat and tasks</h3><p>Send chat and agent requests. Choose local or NIM explicitly. Show task status and events.</p></div>
+<div class="step"><small>03 / Access</small><h3>Secure connection</h3><p>Configure the MI or edge URL, project and client certificate paths locally. Keep private keys outside Git.</p></div>
+<div class="step"><small>04 / Review</small><h3>Confirm actions</h3><p>Display pending approvals and ask for a decision. Test with the staging demo tools before release.</p></div></div>
+<pre>JARVIS CLI  /  interactive interface
+jarvis&gt; /help
+jarvis&gt; /model local
+jarvis&gt; /task Request a sample approval
+jarvis&gt; /status &lt;task-id&gt;</pre>
+<p class="note">CLI package builds and installs locally. Configure an approved device certificate to test the live connection.</p></section></main>
+<footer><b>JARVIS &nbsp; / &nbsp; Personal AI field guide</b><a href="#top">Back to top ↑</a></footer>
 <script>
-const rows=Array.from(document.querySelectorAll('#matrix tbody tr'),r=>Array.from(r.cells,c=>c.textContent)),select=document.getElementById('fault');
-rows.forEach(([name],i)=>select.add(new Option(name,i)));
-function show(){const [name,impact,action]=rows[select.selectedIndex];document.getElementById('effect').textContent=impact+' '+action}
-select.onchange=show;show();window.onbeforeprint=()=>document.querySelectorAll('details').forEach(d=>d.open=true)
-</script></html>
+const routes=[
+['Local router','Check project access and capacity. Select Ollama by default.','04 / Lenovo','Gemma 4','Generate the answer on the Windows laptop. MI returns the text to the client.','Verified on MI · The staging chat test reached Gemma. Public access remains pending.','chat','{"message":"Explain this build error."}'],
+['Cloud policy','Require explicit selection and an approved project. Apply the provider budget.','04 / External','NVIDIA NIM','MI sends the prompt to the approved origin. The credential stays on MI.','Setup due · This route requires MI configuration. If unavailable, the gateway does not silently switch providers.','chat','{"message":"Review this sample design.","largeTask":true}'],
+['Task engine','Ask Gemma for one JSON action. Validate the tool name and arguments.','04 / MI','Decision','Save the proposal. Wait for a human decision before the MCP tool can simulate submission.','Live test due · Local checks passed. The approval binds the task, action and payload hash.','agent/tasks','{"objective":"Request approval for demo.submit with summary Staging check. Do not execute."}'],
+['Transcription','Accept WAV audio. Send the transcript to the local agent route.','04 / MI','Speech output','Return task information. Add synthesized audio if the task has an answer and speech output is connected.','Partial · The speech service connections still need a full input-to-output test.','voice','Content-Type: audio/wav\n[WAV file bytes]']
+];
+const buttons=[...document.querySelectorAll('.tabs button')];
+function show(i){
+ const r=routes[i];
+ buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+ ['route','policy','place','target','result','state'].forEach((id,j)=>document.getElementById(id).textContent=r[j]);
+ document.getElementById('sample').textContent='POST /api/v1/projects/{project}/'+r[6]+'\n'+r[7];
+}
+buttons.forEach((b,i)=>{
+ b.onclick=()=>show(i);
+ show(i);
+ const copy=document.getElementById('demo').cloneNode(true);
+ copy.removeAttribute('id');copy.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));
+ const title=document.createElement('h3');title.textContent=b.textContent;
+ document.getElementById('paper').append(title,copy);
+});
+show(0);
+let opened=[];
+window.onbeforeprint=()=>{opened=[...document.querySelectorAll('details:not([open])')];opened.forEach(d=>d.open=true)};
+window.onafterprint=()=>opened.forEach(d=>d.open=false);
+</script></body></html>

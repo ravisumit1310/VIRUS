@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Jarvis.Middleware.Data;
 
 namespace Jarvis.Middleware.Services;
 
@@ -61,12 +62,12 @@ public sealed class ProviderRouter
     public bool Allowed(string project, bool large) =>
         !large || providers.TryGetValue(largeTask, out var cloud) && cloud.Projects.Contains(project);
 
-    public async Task<ModelReply> Ask(string project, string message, bool large, bool agent, CancellationToken ct)
+    public async Task<ModelReply> Ask(string project, string message, bool large, bool agent, CancellationToken ct, IReadOnlyList<ChatTurn>? history = null)
     {
-        if (!large) return new(await local.Chat(message, ct, agent), "ollama", local.Model);
+        if (!large) return new(await local.Chat(message, ct, agent, history), "ollama", local.Model);
         if (!Allowed(project, large)) throw new InvalidOperationException("Cloud route denied");
         var provider = providers[largeTask];
-        return new(await provider.Send(message, agent, ct), largeTask, provider.Model);
+        return new(await provider.Send(message, agent, ct, history), largeTask, provider.Model);
     }
 
     private sealed class Cloud(IHttpClientFactory factory, IConfigurationSection settings, Uri endpoint, string key)
@@ -85,7 +86,7 @@ public sealed class ProviderRouter
             return value > 0 && value <= max ? value : throw new InvalidOperationException($"Invalid {name}");
         }
 
-        public async Task<string> Send(string message, bool agent, CancellationToken ct)
+        public async Task<string> Send(string message, bool agent, CancellationToken ct, IReadOnlyList<ChatTurn>? history = null)
         {
             if (!await slots.WaitAsync(0, ct)) throw new CapacityException();
             try
@@ -96,7 +97,7 @@ public sealed class ProviderRouter
                 deadline.CancelAfter(TimeSpan.FromSeconds(timeout));
                 var body = new Dictionary<string, object> {
                     ["model"] = Model, ["max_tokens"] = tokens, ["stream"] = false,
-                    ["messages"] = new[] { new { role = "user", content = message } }
+                    ["messages"] = history == null ? [new ChatTurn("user", message)] : history.Concat([new ChatTurn("user", message)]).ToArray()
                 };
                 if (agent && jsonMode) body["response_format"] = new { type = "json_object" };
                 using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = JsonContent.Create(body) };

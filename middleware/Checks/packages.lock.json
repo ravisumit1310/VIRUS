@@ -116,6 +116,14 @@
           "Microsoft.Extensions.Logging.Abstractions": "10.0.3"
         }
       },
+      "Npgsql": {
+        "type": "Transitive",
+        "resolved": "10.0.3",
+        "contentHash": "7nb5YzXuvWWJxB0J8DiyL3we+X4FOctZrt0fIBnucOIaIevFEEwGQVZKtiu9olXdlNAK1eNgqSral6r/jlhI4w==",
+        "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "10.0.0"
+        }
+      },
       "SQLitePCLRaw.bundle_e_sqlite3": {
         "type": "Transitive",
         "resolved": "2.1.13",
@@ -151,7 +159,8 @@
         "dependencies": {
           "Jarvis.Flow": "[1.0.0, )",
           "Microsoft.Data.Sqlite": "[10.0.15, )",
-          "ModelContextProtocol": "[1.0.0, )"
+          "ModelContextProtocol": "[1.0.0, )",
+          "Npgsql": "[10.0.3, )"
         }
       }
     }

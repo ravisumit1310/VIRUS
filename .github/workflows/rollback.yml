@@ -52,15 +52,15 @@ jobs:
           rollback_sha=$(printf '%s\n' "$output" | sed -nE 's/^ROLLBACK_SHA=([0-9a-f]{40}|[0-9a-f]{64})$/\1/p' | tail -n 1)
           test -n "$rollback_sha"
           printf 'sha=%s\n' "$rollback_sha" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ steps.restore.outputs.sha }}
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
       - name: Rebuild and check restored commit
         run: bash middleware/deploy/build-release.sh "$RUNNER_TEMP/rollback-rebuild"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: jarvis-rebuilt-${{ steps.restore.outputs.sha }}
           path: |
