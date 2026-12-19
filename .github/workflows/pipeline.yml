@@ -26,7 +26,7 @@ jobs:
     outputs:
       sha: ${{ steps.source.outputs.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.release_sha || github.sha }}
           fetch-depth: 0
@@ -35,12 +35,12 @@ jobs:
         run: git merge-base --is-ancestor HEAD origin/main
       - id: source
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
       - name: Build, check, and publish
         run: bash middleware/deploy/build-release.sh "$RUNNER_TEMP/jarvis-release"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: jarvis-${{ steps.source.outputs.sha }}
           path: |
@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.release_sha || github.sha }}
       - id: source
@@ -72,7 +72,7 @@ jobs:
           source middleware/edge/edge.env.example
           set +a
           /usr/sbin/haproxy -c -f middleware/edge/haproxy.cfg
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: hashFiles('middleware/edge/haproxy.cfg') != ''
         with:
           name: jarvis-edge-${{ steps.source.outputs.sha }}
@@ -92,7 +92,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: jarvis-edge-${{ needs.build.outputs.sha }}
           path: edge
@@ -137,7 +137,7 @@ jobs:
             echo 'Production deployment is disabled until JARVIS_PRODUCTION_READY=true' >&2
             exit 1
           fi
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: jarvis-${{ needs.build.outputs.sha }}
           path: release
@@ -182,11 +182,11 @@ jobs:
           rollback_sha=$(printf '%s\n' "$output" | sed -nE 's/^ROLLBACK_SHA=([0-9a-f]{40}|[0-9a-f]{64})$/\1/p' | tail -n 1)
           printf 'rollback_sha=%s\n' "$rollback_sha" >> "$GITHUB_OUTPUT"
           exit "$result"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         if: failure() && steps.deploy.outputs.rollback_sha != ''
         with:
           ref: ${{ steps.deploy.outputs.rollback_sha }}
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         if: failure() && steps.deploy.outputs.rollback_sha != ''
         with:
           global-json-file: global.json
@@ -194,7 +194,7 @@ jobs:
         name: Rebuild previous commit after automatic rollback
         if: failure() && steps.deploy.outputs.rollback_sha != ''
         run: bash middleware/deploy/build-release.sh "$RUNNER_TEMP/rollback-rebuild"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: failure() && steps.rebuild.outcome == 'success'
         with:
           name: jarvis-rebuilt-${{ steps.deploy.outputs.rollback_sha }}

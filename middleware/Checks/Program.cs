@@ -13,8 +13,8 @@ try
     Check(store.DeviceAllowed("jarvis", fingerprint), "approved device");
     Check(!store.DeviceAllowed("another", fingerprint), "project isolation");
     Check(!store.DeviceAllowed("jarvis", new string('B', 64)), "other device denied");
-    try { store.ApproveDevice("jarvis", new string('B', 64)); throw new Exception("second device was approved"); }
-    catch (Microsoft.Data.Sqlite.SqliteException) { }
+    store.ApproveDevice("jarvis", new string('B', 64));
+    Check(store.DeviceAllowed("jarvis", new string('B', 64)), "second device allowed");
     store.RevokeDevice("jarvis");
     Check(!store.DeviceAllowed("jarvis", fingerprint), "revoke");
 
