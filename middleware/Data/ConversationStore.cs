@@ -25,6 +25,13 @@ public sealed class ConversationStore(NpgsqlDataSource database)
                 ON jarvis_messages(conversation_id, sequence);
             CREATE INDEX IF NOT EXISTS jarvis_messages_search
                 ON jarvis_messages USING gin (to_tsvector('simple', content));
+            CREATE TABLE IF NOT EXISTS jarvis_project_facts (
+                project text NOT NULL,
+                fact_key text NOT NULL,
+                fact_value text NOT NULL,
+                updated_at timestamptz NOT NULL DEFAULT now(),
+                PRIMARY KEY (project, fact_key)
+            );
             """);
         await command.ExecuteNonQueryAsync(ct);
     }
@@ -108,6 +115,31 @@ public sealed class ConversationStore(NpgsqlDataSource database)
         return turns;
     }
 
+    public async Task<string?> GetUserName(string project, CancellationToken ct)
+    {
+        await using var command = database.CreateCommand("SELECT fact_value FROM jarvis_project_facts WHERE project = $1 AND fact_key = 'user_name'");
+        command.Parameters.AddWithValue(project);
+        if (await command.ExecuteScalarAsync(ct) is string name) return name;
+
+        // Existing conversations predate the fact table. Read explicit introductions
+        // from the user's messages so an app update does not require a new chat.
+        await using var older = database.CreateCommand("""
+            SELECT m.content FROM jarvis_messages m
+            JOIN jarvis_conversations c ON c.id = m.conversation_id
+            WHERE c.project = $1 AND m.role = 'user'
+              AND m.content ~* '^[[:space:]]*(my name is|i am)[[:space:]]+'
+            ORDER BY m.sequence DESC LIMIT 200
+            """);
+        older.Parameters.AddWithValue(project);
+        await using var reader = await older.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            if (Services.PersonalFactExtractor.Name(reader.GetString(0)) is { } found)
+                return found;
+        }
+        return null;
+    }
+
     public async Task AppendPair(string project, Guid id, string user, string assistant, CancellationToken ct)
     {
         await using var connection = await database.OpenConnectionAsync(ct);
@@ -123,6 +155,18 @@ public sealed class ConversationStore(NpgsqlDataSource database)
             insert.Parameters.AddWithValue(turn.Role);
             insert.Parameters.AddWithValue(turn.Content);
             await insert.ExecuteNonQueryAsync(ct);
+        }
+        if (Services.PersonalFactExtractor.Name(user) is { } name)
+        {
+            await using var fact = new NpgsqlCommand("""
+                INSERT INTO jarvis_project_facts(project, fact_key, fact_value)
+                VALUES ($1, 'user_name', $2)
+                ON CONFLICT (project, fact_key) DO UPDATE
+                SET fact_value = EXCLUDED.fact_value, updated_at = now()
+                """, connection, transaction);
+            fact.Parameters.AddWithValue(project);
+            fact.Parameters.AddWithValue(name);
+            await fact.ExecuteNonQueryAsync(ct);
         }
         await transaction.CommitAsync(ct);
     }

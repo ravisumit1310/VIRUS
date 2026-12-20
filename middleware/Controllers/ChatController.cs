@@ -66,7 +66,8 @@ public sealed class ChatController(ProviderRouter model, IServiceProvider servic
             var older = recent.Count == contextBuilder.RecentLimit && message.Length <= 500
                 ? await store.SearchOlder(project, id, message, recent[0].Sequence, contextBuilder.RetrievalLimit, ct)
                 : [];
-            var promptHistory = contextBuilder.Build(message, largeTask, recent, older);
+            var userName = await store.GetUserName(project, ct);
+            var promptHistory = contextBuilder.Build(message, largeTask, recent, older, userName);
             var answer = await model.Ask(project, message, largeTask, false, ct, promptHistory);
             await store.AppendPair(project, id, message, answer.Answer, ct);
             return Ok(new { answer.Answer, answer.Provider, answer.Model, conversationId = id });

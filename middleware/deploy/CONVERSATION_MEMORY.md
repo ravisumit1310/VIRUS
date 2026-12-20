@@ -10,7 +10,9 @@ The deployed gateway already stores chat messages in PostgreSQL on Lenovo. The C
 4. `ConversationContextBuilder` estimates prompt size, reserves output space, and keeps as many recent contiguous turns and older excerpts as fit. If the latest answer alone is too large, it keeps a marked excerpt from its start and end so a follow-up can still refer to it. It chooses a smaller budget for local Gemma than for NIM.
 5. The selected model receives that bounded prompt. MI saves the new user and assistant messages as a pair and returns the conversation ID.
 
-The stored transcript is **not shortened**. `GET /api/v1/projects/{project}/chat/{id}` returns all saved messages for that project. A matching older excerpt is prompt context, not a permanent personal profile or a generated summary. Search is lexical, so a synonym may miss a fact. There is no cross-conversation search yet.
+The stored transcript is **not shortened**. `GET /api/v1/projects/{project}/chat/{id}` returns all saved messages for that project. A matching older excerpt is prompt context, not a generated summary. Search is lexical, so a synonym may miss a fact. Explicit self-introductions (`My name is ...` or `I am Name`) now save the user's name as a project-scoped fact. The gateway sends that short fact with later prompts, including new conversations in the same project. Existing transcripts are checked for an introduction when the fact table is empty. Other facts do not yet get extracted, and older search remains conversation-scoped.
+
+The chat route has no live web-search or page-fetch tool. Local Gemma and NIM receive prompt messages only. Internet access requires a separate, controlled tool integration and is not implied by using a hosted model.
 
 ## Default budgets
 

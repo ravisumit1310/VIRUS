@@ -25,6 +25,12 @@ static class ContextChecks
         var used = ConversationContextBuilder.Estimate("What is the answer?") + 32 +
             history.Sum(t => ConversationContextBuilder.Estimate(t.Content) + 12);
         Check(used <= 384, "prompt within budget");
+        Check(PersonalFactExtractor.Name("I am sumit, I am trying to make you my friend") == "sumit", "self-introduction extracted");
+        Check(PersonalFactExtractor.Name("My name is Sumit.") == "Sumit", "explicit name extracted");
+        Check(PersonalFactExtractor.Name("I am trying to build an app") is null, "ordinary statement is not a name");
+        Check(PersonalFactExtractor.Name("I am happy, I want help") is null, "feeling is not a name");
+        var withName = builder.Build("Who am I?", false, [new StoredTurn(50, "assistant", "A later unrelated reply.")], [], "sumit");
+        Check(withName[0].Role == "system" && withName[0].Content.Contains("sumit"), "saved name leads prompt after old chat is trimmed");
         var longAnswer = "C# pyramid code: " + new string('x', 1800) + " End of pyramid explanation.";
         var followUp = builder.Build("Can you tell me this in short?", false,
             [new StoredTurn(20, "user", "Print a pyramid in C#."), new StoredTurn(21, "assistant", longAnswer)], []);
