@@ -7,7 +7,7 @@ The deployed gateway already stores chat messages in PostgreSQL on Lenovo. The C
 1. The CLI or Ben sends a message, project, and optional conversation ID to MI over mTLS.
 2. MI checks device and project access. `ConversationStore` loads up to 20 recent messages from PostgreSQL.
 3. When the recent set is full, MI searches older messages in that conversation with PostgreSQL full-text search. It returns up to three short excerpts that match the current question.
-4. `ConversationContextBuilder` estimates prompt size, reserves output space, and keeps as many recent contiguous turns and older excerpts as fit. It chooses a smaller budget for local Gemma than for NIM.
+4. `ConversationContextBuilder` estimates prompt size, reserves output space, and keeps as many recent contiguous turns and older excerpts as fit. If the latest answer alone is too large, it keeps a marked excerpt from its start and end so a follow-up can still refer to it. It chooses a smaller budget for local Gemma than for NIM.
 5. The selected model receives that bounded prompt. MI saves the new user and assistant messages as a pair and returns the conversation ID.
 
 The stored transcript is **not shortened**. `GET /api/v1/projects/{project}/chat/{id}` returns all saved messages for that project. A matching older excerpt is prompt context, not a permanent personal profile or a generated summary. Search is lexical, so a synonym may miss a fact. There is no cross-conversation search yet.
@@ -23,7 +23,7 @@ The stored transcript is **not shortened**. `GET /api/v1/projects/{project}/chat
 | `JARVIS_CONTEXT_CLOUD_TOKENS` | 262144 | Hosted NIM window budget. Confirm against the actual endpoint. |
 | `JARVIS_CONTEXT_CLOUD_RESERVE` | 4096 | Space reserved for output and tokenizer variance. |
 
-Token size uses a UTF-8 byte estimate, **not** the model tokenizer. Verify actual token usage on both providers and tune the settings before relying on very long chats. A single new message that exceeds the budget returns HTTP 413. Storage or model failure returns 503 and does not append a message pair.
+Token size uses a UTF-8 byte estimate, **not** the model tokenizer. The middle of a long answer can be omitted from the next prompt; a follow-up that needs those exact details may require a larger model context. Verify actual token usage on both providers and tune the settings before relying on very long chats. A single new message that exceeds the budget returns HTTP 413. Storage or model failure returns 503 and does not append a message pair.
 
 ## Code map
 

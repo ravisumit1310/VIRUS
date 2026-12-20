@@ -139,7 +139,9 @@ class MiClient {
         403 => 'This certificate is not approved for the selected project',
         404 => 'The MI route was not found',
         429 => 'MI is busy. Try again shortly',
-        503 => 'MI, PostgreSQL, or the model is unavailable',
+        503 => kind == 'voice'
+            ? 'Speech-to-text service is unavailable on MI'
+            : 'MI, PostgreSQL, or the model is unavailable',
         413 => 'Message is too large for the selected model',
         _ => 'MI request failed',
       }, status);

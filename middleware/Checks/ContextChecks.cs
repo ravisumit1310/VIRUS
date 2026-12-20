@@ -25,6 +25,15 @@ static class ContextChecks
         var used = ConversationContextBuilder.Estimate("What is the answer?") + 32 +
             history.Sum(t => ConversationContextBuilder.Estimate(t.Content) + 12);
         Check(used <= 384, "prompt within budget");
+        var longAnswer = "C# pyramid code: " + new string('x', 1800) + " End of pyramid explanation.";
+        var followUp = builder.Build("Can you tell me this in short?", false,
+            [new StoredTurn(20, "user", "Print a pyramid in C#."), new StoredTurn(21, "assistant", longAnswer)], []);
+        Check(followUp.Any(t => t.Role == "assistant" && t.Content.Contains("pyramid code")
+            && t.Content.Contains("pyramid explanation") && t.Content.Contains("omitted")), "long prior answer excerpt retained");
+        Check(followUp.Any(t => t.Content == "Print a pyramid in C#."), "prior question retained after clipping");
+        var followUpCost = ConversationContextBuilder.Estimate("Can you tell me this in short?") + 32 +
+            followUp.Sum(t => ConversationContextBuilder.Estimate(t.Content) + 12);
+        Check(followUpCost <= 384, "follow-up within budget");
         try
         {
             builder.Build(new string('x', 1300), false, [], []);

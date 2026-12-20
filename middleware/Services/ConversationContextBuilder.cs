@@ -28,7 +28,23 @@ public sealed class ConversationContextBuilder(IConfiguration config)
         foreach (var turn in recent.Reverse())
         {
             var cost = Estimate(turn.Content) + 12;
-            if (cost > remaining - memoryAllowance) break; // keep the most recent contiguous exchange
+            if (cost > remaining - memoryAllowance)
+            {
+                // A long last answer must not erase the entire conversation for a
+                // follow-up such as "shorten that". Keep a marked head/tail excerpt.
+                if (chosen.Count == 0)
+                {
+                    var excerptBudget = (remaining - memoryAllowance) * 3 / 4 - 12;
+                    var excerpt = FitExcerpt(turn.Content, excerptBudget);
+                    if (excerpt is not null)
+                    {
+                        chosen.Add(new(turn.Role, excerpt));
+                        remaining -= Estimate(excerpt) + 12;
+                        continue;
+                    }
+                }
+                break; // keep the most recent contiguous exchange
+            }
             chosen.Add(new(turn.Role, turn.Content));
             remaining -= cost;
         }
@@ -52,6 +68,22 @@ public sealed class ConversationContextBuilder(IConfiguration config)
 
     // Heuristic only. The reserve leaves room for tokenizer variance and output.
     public static int Estimate(string value) => (Encoding.UTF8.GetByteCount(value) + 1) / 2;
+
+    private static string? FitExcerpt(string content, int budget)
+    {
+        const string marker = "\n[Middle of previous message omitted to fit the model context.]\n";
+        if (budget <= Estimate(marker) + 24) return null;
+        var low = 0;
+        var high = content.Length / 2;
+        while (low < high)
+        {
+            var count = (low + high + 1) / 2;
+            var candidate = content[..count] + marker + content[^count..];
+            if (Estimate(candidate) <= budget) low = count;
+            else high = count - 1;
+        }
+        return low == 0 ? null : content[..low] + marker + content[^low..];
+    }
 
     private int Positive(string key, int fallback, int maximum)
     {
