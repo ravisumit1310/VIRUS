@@ -30,18 +30,15 @@ public sealed class ConversationContextBuilder(IConfiguration config)
             var cost = Estimate(turn.Content) + 12;
             if (cost > remaining - memoryAllowance)
             {
-                // A long last answer must not erase the entire conversation for a
-                // follow-up such as "shorten that". Keep a marked head/tail excerpt.
-                if (chosen.Count == 0)
+                // A long answer must not erase context for a follow-up such as
+                // "shorten that", even after another turn. Keep a marked excerpt.
+                var excerptBudget = (remaining - memoryAllowance) * 3 / 4 - 12;
+                var excerpt = FitExcerpt(turn.Content, excerptBudget);
+                if (excerpt is not null)
                 {
-                    var excerptBudget = (remaining - memoryAllowance) * 3 / 4 - 12;
-                    var excerpt = FitExcerpt(turn.Content, excerptBudget);
-                    if (excerpt is not null)
-                    {
-                        chosen.Add(new(turn.Role, excerpt));
-                        remaining -= Estimate(excerpt) + 12;
-                        continue;
-                    }
+                    chosen.Add(new(turn.Role, excerpt));
+                    remaining -= Estimate(excerpt) + 12;
+                    continue;
                 }
                 break; // keep the most recent contiguous exchange
             }

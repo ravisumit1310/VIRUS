@@ -34,6 +34,13 @@ static class ContextChecks
         var followUpCost = ConversationContextBuilder.Estimate("Can you tell me this in short?") + 32 +
             followUp.Sum(t => ConversationContextBuilder.Estimate(t.Content) + 12);
         Check(followUpCost <= 384, "follow-up within budget");
+        var retry = builder.Build("Please shorten the C# pyramid answer above.", false,
+            [new StoredTurn(20, "user", "Print a pyramid in C#."),
+             new StoredTurn(21, "assistant", longAnswer),
+             new StoredTurn(22, "user", "Can you tell me this in short?"),
+             new StoredTurn(23, "assistant", "Please provide the text you want shortened.")], []);
+        Check(retry.Any(t => t.Role == "assistant" && t.Content.Contains("pyramid code")
+            && t.Content.Contains("omitted")), "retry reaches answer before unhelpful turn");
         try
         {
             builder.Build(new string('x', 1300), false, [], []);
