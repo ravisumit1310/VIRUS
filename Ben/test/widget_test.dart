@@ -1,7 +1,10 @@
 import 'package:ben/src/app.dart';
+import 'package:ben/src/features/agent/agent_controller.dart';
+import 'package:ben/src/features/agent/agent_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -48,6 +51,31 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Settings'));
     await tester.pumpAndSettle();
     expect(find.text('MI gateway'), findsOneWidget);
+  });
+
+  testWidgets('renders selectable Markdown and copy action on a narrow phone', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const reply = '**Sumit**\n\n```csharp\nConsole.WriteLine("Hi");\n```';
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: AgentMessageList(
+            entries: [ChatEntry(true, 'Show C# code'), ChatEntry(false, reply)],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final markdown = tester.widget<MarkdownBody>(find.byType(MarkdownBody));
+    expect(markdown.data, reply);
+    expect(markdown.selectable, isTrue);
+    expect(find.byTooltip('Copy response'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('loads a saved conversation on launch', (tester) async {

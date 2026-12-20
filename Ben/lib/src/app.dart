@@ -32,17 +32,20 @@ class _BenAppState extends State<BenApp> {
         useMaterial3: true,
       ),
       home: Scaffold(
-        appBar: AppBar(title: const Text('JARVIS  /  BEN')),
-        body: IndexedStack(
-          index: selectedTab,
-          children: [
-            AgentScreen(
-              settingsVersion: settingsVersion,
-              onOpenSettings: () => setState(() => selectedTab = 2),
-            ),
-            const PhoneScreen(),
-            SettingsScreen(onChanged: () => setState(() => settingsVersion++)),
-          ],
+        body: SafeArea(
+          child: IndexedStack(
+            index: selectedTab,
+            children: [
+              AgentScreen(
+                settingsVersion: settingsVersion,
+                onOpenSettings: () => setState(() => selectedTab = 2),
+              ),
+              const PhoneScreen(),
+              SettingsScreen(
+                onChanged: () => setState(() => settingsVersion++),
+              ),
+            ],
+          ),
         ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: selectedTab,
@@ -50,7 +53,7 @@ class _BenAppState extends State<BenApp> {
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.chat_bubble_outline),
-              label: 'Assistant',
+              label: 'Chat',
             ),
             NavigationDestination(
               icon: Icon(Icons.phone_outlined),

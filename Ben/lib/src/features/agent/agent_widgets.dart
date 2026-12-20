@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 import 'agent_controller.dart';
 
@@ -11,6 +12,7 @@ class AgentHeader extends StatelessWidget {
     required this.onNew,
     required this.onResume,
   });
+
   final String conversationId;
   final bool ready;
   final VoidCallback onNew;
@@ -18,23 +20,18 @@ class AgentHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 14, 10, 8),
+    padding: const EdgeInsets.fromLTRB(16, 8, 8, 6),
     child: Row(
       children: [
-        CircleAvatar(
-          backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-          child: const Icon(Icons.auto_awesome_outlined),
-        ),
-        const SizedBox(width: 12),
+        Icon(Icons.auto_awesome, color: Theme.of(context).colorScheme.primary),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Assistant', style: Theme.of(context).textTheme.titleMedium),
+              Text('JARVIS', style: Theme.of(context).textTheme.titleMedium),
               Text(
-                conversationId.isEmpty
-                    ? 'New conversation'
-                    : 'Saved conversation',
+                conversationId.isEmpty ? 'New chat' : 'Saved chat',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
@@ -72,6 +69,7 @@ class AgentHeader extends StatelessWidget {
 
 class AgentMessageList extends StatelessWidget {
   const AgentMessageList({super.key, required this.entries});
+
   final List<ChatEntry> entries;
 
   @override
@@ -79,24 +77,22 @@ class AgentMessageList extends StatelessWidget {
     if (entries.isEmpty) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                Icons.forum_outlined,
-                size: 52,
+                Icons.chat_bubble_outline,
+                size: 38,
                 color: Theme.of(context).colorScheme.primary,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
+              Text('Ask JARVIS', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 6),
               Text(
-                'Ask JARVIS',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Chat, attach a photo or document, or start an agent task.',
+                'Start a chat or attach a photo.',
                 textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
             ],
           ),
@@ -104,34 +100,101 @@ class AgentMessageList extends StatelessWidget {
       );
     }
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 18),
+      reverse: true,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       itemCount: entries.length,
       itemBuilder: (context, index) {
-        final entry = entries[index];
-        final colors = Theme.of(context).colorScheme;
+        final entry = entries[entries.length - 1 - index];
         return Align(
           alignment: entry.isUser
               ? Alignment.centerRight
               : Alignment.centerLeft,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Card(
-              color: entry.isUser
-                  ? colors.primaryContainer
-                  : colors.surfaceContainerLow,
-              margin: const EdgeInsets.symmetric(vertical: 5),
-              elevation: 0,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 15,
-                  vertical: 12,
-                ),
-                child: SelectableText(entry.text),
-              ),
-            ),
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: entry.isUser
+                ? _UserMessage(text: entry.text)
+                : _AssistantMessage(text: entry.text),
           ),
         );
       },
+    );
+  }
+}
+
+class _UserMessage extends StatelessWidget {
+  const _UserMessage({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(top: 12, bottom: 6, left: 28),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.primaryContainer,
+      borderRadius: BorderRadius.circular(18),
+    ),
+    child: SelectableText(text),
+  );
+}
+
+class _AssistantMessage extends StatelessWidget {
+  const _AssistantMessage({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                'JARVIS',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                iconSize: 18,
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Copy response',
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: text));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Response copied')),
+                  );
+                },
+                icon: const Icon(Icons.content_copy_outlined),
+              ),
+            ],
+          ),
+          MarkdownBody(
+            data: text,
+            selectable: true,
+            styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
+              p: theme.textTheme.bodyMedium?.copyWith(height: 1.45),
+              h1: theme.textTheme.titleLarge,
+              h2: theme.textTheme.titleMedium,
+              h3: theme.textTheme.titleSmall,
+              code: theme.textTheme.bodySmall?.copyWith(
+                fontFamily: 'monospace',
+              ),
+              codeblockDecoration: BoxDecoration(
+                color: colors.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              codeblockPadding: const EdgeInsets.all(12),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -143,6 +206,7 @@ class ApprovalPanel extends StatelessWidget {
     required this.busy,
     required this.onDecision,
   });
+
   final String summary;
   final bool busy;
   final ValueChanged<String> onDecision;
@@ -195,6 +259,7 @@ class AgentComposer extends StatelessWidget {
     required this.onFile,
     required this.onVoice,
   });
+
   final TextEditingController input;
   final bool ready;
   final bool busy;
@@ -206,73 +271,85 @@ class AgentComposer extends StatelessWidget {
   final VoidCallback onVoice;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment(
-              value: false,
-              icon: Icon(Icons.chat_bubble_outline),
-              label: Text('Chat'),
-            ),
-            ButtonSegment(
-              value: true,
-              icon: Icon(Icons.task_alt_outlined),
-              label: Text('Agent task'),
-            ),
-          ],
-          selected: {taskMode},
-          onSelectionChanged: ready && !busy
-              ? (value) => onModeChanged(value.first)
-              : null,
-        ),
-        if (recording)
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: Text('Recording a voice task. Tap stop when done.'),
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(top: BorderSide(color: colors.outlineVariant)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              TextButton.icon(
+                onPressed: ready && !busy
+                    ? () => onModeChanged(!taskMode)
+                    : null,
+                icon: Icon(
+                  taskMode
+                      ? Icons.task_alt_outlined
+                      : Icons.chat_bubble_outline,
+                  size: 17,
+                ),
+                label: Text(taskMode ? 'Agent task' : 'Chat'),
+              ),
+              const Spacer(),
+              if (recording)
+                Text(
+                  'Recording voice task',
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+            ],
           ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: input,
-                enabled: ready && !busy && !recording,
-                maxLines: 3,
-                minLines: 1,
-                maxLength: 4000,
-                onSubmitted: (_) => onSend(),
-                decoration: InputDecoration(
-                  border: const OutlineInputBorder(),
-                  hintText: taskMode
-                      ? 'Describe an agent task'
-                      : 'Message JARVIS',
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              IconButton(
+                onPressed: ready && !busy && !taskMode ? onFile : null,
+                tooltip: 'Attach photo or document',
+                icon: const Icon(Icons.attach_file_outlined),
+              ),
+              Expanded(
+                child: TextField(
+                  controller: input,
+                  enabled: ready && !busy && !recording,
+                  maxLines: 4,
+                  minLines: 1,
+                  maxLength: 4000,
+                  onSubmitted: (_) => onSend(),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    counterText: '',
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    hintText: taskMode ? 'Describe a task' : 'Message JARVIS',
+                  ),
                 ),
               ),
-            ),
-            IconButton(
-              onPressed: ready && !busy && !taskMode ? onFile : null,
-              tooltip: 'Choose photo or document',
-              icon: const Icon(Icons.attach_file),
-            ),
-            IconButton(
-              onPressed: ready && !busy ? onVoice : null,
-              tooltip: recording ? 'Stop voice task' : 'Start voice task',
-              icon: Icon(
-                recording ? Icons.stop_circle_outlined : Icons.mic_outlined,
+              IconButton(
+                onPressed: ready && !busy ? onVoice : null,
+                tooltip: recording ? 'Stop voice task' : 'Start voice task',
+                icon: Icon(
+                  recording ? Icons.stop_circle_outlined : Icons.mic_outlined,
+                ),
               ),
-            ),
-            IconButton.filled(
-              onPressed: ready && !busy ? onSend : null,
-              tooltip: 'Send message',
-              icon: const Icon(Icons.arrow_upward),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
+              IconButton.filled(
+                onPressed: ready && !busy ? onSend : null,
+                tooltip: 'Send message',
+                icon: const Icon(Icons.arrow_upward),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -56,6 +56,9 @@ The Flutter UI does not hold model or database credentials. MI owns the conversa
 
 ## Current behavior
 
+Assistant replies render Markdown, including emphasis, lists, and code blocks. Replies can be selected or copied with the copy button. The chat screen uses a compact composer and shows the latest message at the bottom.
+
+
 - **Chat:** sends text to `/chat`. Ben stores the returned conversation ID, loads saved history on reopen, and can resume a CLI conversation ID for the same project.
 - **Photo or document:** tap the attachment icon in Chat, choose a PNG, JPEG, or PDF up to 10 MB, and optionally enter a question. Ben sends the file through the same mTLS connection to `/chat/vision`. MI runs private OCRia and Mirage analysis, then asks Gemma. Take a camera photo first, then choose it from the picker. Android uploads the bytes as multipart data; the original file is not saved in PostgreSQL. This route is available after MI's conversation database and vision endpoints are configured and deployed.
 - **Agent task:** runs the existing task endpoint and shows an approval card when MI requests one.
