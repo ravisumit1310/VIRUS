@@ -35,6 +35,7 @@ builder.Services.AddHttpClient("models", client => client.Timeout = Timeout.Infi
     });
 builder.Services.AddSingleton(sp => new ModelPool(sp.GetRequiredService<IHttpClientFactory>().CreateClient("models"), builder.Configuration));
 builder.Services.AddSingleton<ProviderRouter>();
+builder.Services.AddSingleton<ConversationContextBuilder>();
 builder.Services.AddHttpClient<VisionService>(client => client.Timeout = Timeout.InfiniteTimeSpan);
 builder.Services.AddHttpClient<Speech>(client => client.Timeout = TimeSpan.FromSeconds(120));
 builder.Services.AddSingleton<McpTools>();

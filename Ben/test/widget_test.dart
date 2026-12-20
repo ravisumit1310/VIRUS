@@ -10,17 +10,17 @@ void main() {
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'loadSettings') {
-        return {
-          'baseUrl': '',
-          'project': 'ben',
-          'serverPin': '',
-          'certificateFingerprint': '',
-          'conversationId': '',
-        };
-      }
-      return null;
-    });
+          if (call.method == 'loadSettings') {
+            return {
+              'baseUrl': '',
+              'project': 'ben',
+              'serverPin': '',
+              'certificateFingerprint': '',
+              'conversationId': '',
+            };
+          }
+          return null;
+        });
   });
 
   tearDown(() {
@@ -38,11 +38,43 @@ void main() {
 
     expect(find.textContaining('approved phone certificate'), findsOneWidget);
     expect(
-      tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.send_outlined)).onPressed,
+      tester
+          .widget<IconButton>(
+            find.widgetWithIcon(IconButton, Icons.arrow_upward),
+          )
+          .onPressed,
       isNull,
     );
     await tester.tap(find.widgetWithText(TextButton, 'Settings'));
     await tester.pumpAndSettle();
     expect(find.text('MI gateway'), findsOneWidget);
+  });
+
+  testWidgets('loads a saved conversation on launch', (tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'loadSettings') {
+            return {
+              'baseUrl': 'https://mi.example:5187',
+              'project': 'ben',
+              'serverPin': '',
+              'certificateFingerprint': 'approved',
+              'conversationId': 'd1849c05-dedc-4371-b51a-95f72129e978',
+            };
+          }
+          if (call.method == 'request') {
+            expect(call.arguments['kind'], 'history');
+            return {
+              'status': 200,
+              'body':
+                  '{"messages":[{"role":"user","content":"Remember blue mango 47"},{"role":"assistant","content":"I remember blue mango 47"}]}',
+            };
+          }
+          return null;
+        });
+    await tester.pumpWidget(const BenApp());
+    await tester.pumpAndSettle();
+    expect(find.text('Remember blue mango 47'), findsOneWidget);
+    expect(find.text('I remember blue mango 47'), findsOneWidget);
   });
 }

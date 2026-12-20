@@ -3,6 +3,7 @@ using Npgsql;
 namespace Jarvis.Middleware.Data;
 
 public sealed record ChatTurn(string Role, string Content);
+public sealed record StoredTurn(long Sequence, string Role, string Content);
 public sealed record ConversationView(Guid Id, string Project, IReadOnlyList<ChatTurn> Messages);
 
 public sealed class ConversationStore(NpgsqlDataSource database)
@@ -22,6 +23,8 @@ public sealed class ConversationStore(NpgsqlDataSource database)
             );
             CREATE INDEX IF NOT EXISTS jarvis_messages_conversation_sequence
                 ON jarvis_messages(conversation_id, sequence);
+            CREATE INDEX IF NOT EXISTS jarvis_messages_search
+                ON jarvis_messages USING gin (to_tsvector('simple', content));
             """);
         await command.ExecuteNonQueryAsync(ct);
     }
@@ -54,6 +57,55 @@ public sealed class ConversationStore(NpgsqlDataSource database)
             if (!reader.IsDBNull(0)) messages.Add(new(reader.GetString(0), reader.GetString(1)));
         }
         return found ? new(id, project, messages) : null;
+    }
+
+    // The chat path reads a bounded set. GET /chat/{id} still returns the full transcript.
+    public async Task<IReadOnlyList<StoredTurn>?> GetRecent(string project, Guid id, int limit, CancellationToken ct)
+    {
+        await using var command = database.CreateCommand("""
+            SELECT m.sequence, m.role, m.content FROM jarvis_conversations c
+            LEFT JOIN LATERAL (
+                SELECT sequence, role, content FROM jarvis_messages
+                WHERE conversation_id = c.id ORDER BY sequence DESC LIMIT $3
+            ) m ON true
+            WHERE c.id = $1 AND c.project = $2 ORDER BY m.sequence DESC
+            """);
+        command.Parameters.AddWithValue(id);
+        command.Parameters.AddWithValue(project);
+        command.Parameters.AddWithValue(limit);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        var found = false;
+        var turns = new List<StoredTurn>();
+        while (await reader.ReadAsync(ct))
+        {
+            found = true;
+            if (!reader.IsDBNull(0)) turns.Add(new(reader.GetInt64(0), reader.GetString(1), reader.GetString(2)));
+        }
+        turns.Reverse();
+        return found ? turns : null;
+    }
+
+    public async Task<IReadOnlyList<ChatTurn>> SearchOlder(string project, Guid id, string query, long beforeSequence, int limit, CancellationToken ct)
+    {
+        await using var command = database.CreateCommand("""
+            SELECT m.role,
+                   ts_headline('simple', m.content, plainto_tsquery('simple', $3),
+                               'MaxWords=35, MinWords=10, HighlightAll=false, StartSel=<<, StopSel=>>')
+            FROM jarvis_messages m JOIN jarvis_conversations c ON c.id = m.conversation_id
+            WHERE c.id = $1 AND c.project = $2 AND m.sequence < $4
+              AND to_tsvector('simple', m.content) @@ plainto_tsquery('simple', $3)
+            ORDER BY ts_rank(to_tsvector('simple', m.content), plainto_tsquery('simple', $3)) DESC,
+                     m.sequence DESC LIMIT $5
+            """);
+        command.Parameters.AddWithValue(id);
+        command.Parameters.AddWithValue(project);
+        command.Parameters.AddWithValue(query);
+        command.Parameters.AddWithValue(beforeSequence);
+        command.Parameters.AddWithValue(limit);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        var turns = new List<ChatTurn>();
+        while (await reader.ReadAsync(ct)) turns.Add(new(reader.GetString(0), reader.GetString(1)));
+        return turns;
     }
 
     public async Task AppendPair(string project, Guid id, string user, string assistant, CancellationToken ct)

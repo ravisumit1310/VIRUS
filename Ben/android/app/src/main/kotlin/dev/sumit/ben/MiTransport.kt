@@ -51,6 +51,10 @@ internal object MiTransport {
         val suffix = when (kind) {
             "health" -> "health"
             "chat" -> "chat"
+            "history" -> {
+                require(id != null && Regex("[0-9a-fA-F-]{36}").matches(id)) { "Invalid conversation ID" }
+                "chat/$id"
+            }
             "vision" -> "chat/vision"
             "task" -> "agent/tasks"
             "voice" -> "voice"
@@ -66,7 +70,7 @@ internal object MiTransport {
         connection.instanceFollowRedirects = false
         connection.connectTimeout = 10000
         connection.readTimeout = 120000
-        connection.requestMethod = if (kind == "health") "GET" else "POST"
+        connection.requestMethod = if (kind == "health" || kind == "history") "GET" else "POST"
         connection.sslSocketFactory = socketFactory(context, alias, pin)
         if (pin.isNotEmpty()) {
             connection.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, session ->
@@ -77,7 +81,7 @@ internal object MiTransport {
             }
         }
         try {
-            if (kind != "health") {
+            if (kind != "health" && kind != "history") {
                 connection.doOutput = true
                 val boundary = if (kind == "vision") "jarvis-${UUID.randomUUID()}" else null
                 val payload = if (kind == "vision") {

@@ -43,12 +43,23 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 On this Mac, Flutter may select Android Studio's Java 25, which fails with the generated Gradle wrapper. Select the installed Java 17 with `flutter config --jdk-dir=/Library/Java/JavaVirtualMachines/openjdk-17.jdk/Contents/Home` before using `flutter build`.
 The current release APK uses Flutter's default debug signing key. It is for private device testing; set up a dedicated signing key before publishing or relying on long-term app upgrades.
 
+## Code map
+
+- `lib/src/features/agent/agent_screen.dart`: screen shell and user feedback.
+- `lib/src/features/agent/agent_controller.dart`: chat, history, task, upload, and recording state.
+- `lib/src/features/agent/agent_widgets.dart`: header, message list, composer, and approval panel.
+- `lib/src/mi/mi_client.dart`: app-facing MI API calls and error messages.
+- `android/app/src/main/kotlin/dev/sumit/ben/MainActivity.kt`: Android certificate, picker, microphone, and audio platform bridge.
+- `android/app/src/main/kotlin/dev/sumit/ben/MiTransport.kt`: mTLS HTTP requests to MI.
+
+The Flutter UI does not hold model or database credentials. MI owns the conversation transcript in PostgreSQL. Ben keeps the active conversation ID and can reload or resume it with the same project.
+
 ## Current behavior
 
-- **Chat:** sends text to `/chat`. If MI returns a conversation ID, Ben keeps it locally for later turns.
-- **Photo or document:** tap the attachment icon in Chat, choose a PNG, JPEG, or PDF up to 10 MB, and optionally enter a question. Ben sends the file through the same mTLS connection to `/chat/vision`. MI runs private OCRia and Mirage analysis, then asks Gemma. Take a camera photo first, then choose it from the picker. This route is available after MI's conversation database and vision endpoints are configured and deployed.
+- **Chat:** sends text to `/chat`. Ben stores the returned conversation ID, loads saved history on reopen, and can resume a CLI conversation ID for the same project.
+- **Photo or document:** tap the attachment icon in Chat, choose a PNG, JPEG, or PDF up to 10 MB, and optionally enter a question. Ben sends the file through the same mTLS connection to `/chat/vision`. MI runs private OCRia and Mirage analysis, then asks Gemma. Take a camera photo first, then choose it from the picker. Android uploads the bytes as multipart data; the original file is not saved in PostgreSQL. This route is available after MI's conversation database and vision endpoints are configured and deployed.
 - **Agent task:** runs the existing task endpoint and shows an approval card when MI requests one.
-- **Voice task:** records up to 30 seconds of WAV audio and calls `/voice`; this MI route currently runs an agent task, even for a simple question. Speech playback works when MI returns audio.
+- **Voice task:** records up to 30 seconds of WAV audio and calls `/voice`; this MI route currently runs an agent task, even for a simple question. Speech playback works when MI returns audio. This route does not add a voice chat turn to the PostgreSQL conversation. MI needs configured STT for transcription and optional TTS for spoken replies.
 - **Phone:** opens dialer or message composer after a local confirmation. MI-driven phone action proposals are not implemented yet.
 
 See [MI API map](docs/MI_API_MAP.md). Keep the certificate, `.p12`, keys, and any local server credentials out of Git.

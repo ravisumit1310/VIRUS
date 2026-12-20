@@ -30,6 +30,9 @@ ASP.NET Core reads environment variables through its normal configuration provid
 | `JARVIS_STT_URL` / `JARVIS_TTS_URL` | Speech service endpoints | The speech services must be deployed separately. |
 | `JARVIS_CONVERSATION_DB` | PostgreSQL connection string for chat memory | Required for chat in the new release; keep it in the protected VM environment file. Use `Search Path=conversation`. |
 | `JARVIS_OCR_URL` / `JARVIS_MIRAGE_URL` | Private Lenovo vision endpoints | Configure `/parse` and `/describe` on MI; see `VISION.md`. |
+| `JARVIS_CONTEXT_RECENT_MESSAGES` / `JARVIS_CONTEXT_RETRIEVED_MESSAGES` | Chat context selection | Defaults: 20 recent messages and 3 matching older excerpts. |
+| `JARVIS_CONTEXT_LOCAL_TOKENS` / `JARVIS_CONTEXT_LOCAL_RESERVE` | Local Gemma prompt budget | Defaults: 2048 tokens and 512 reserved. The count is estimated. |
+| `JARVIS_CONTEXT_CLOUD_TOKENS` / `JARVIS_CONTEXT_CLOUD_RESERVE` | NIM prompt budget | Defaults: 262144 tokens and 4096 reserved. Confirm the hosted route limit. |
 
 ## Settings to add before production deployment
 
@@ -61,4 +64,4 @@ Record the deployed commit SHA and artifact checksum for every release. Keep the
 
 Use backward-compatible database migrations across at least the current and previous app releases. A code rollback alone does not undo a PostgreSQL schema change. Keep database backups and test restores separately.
 
-The repository has GitHub CI/CD workflows, but they need repository variables, a Tailscale identity, VM bootstrap, and a first successful staging run before deployment is active.
+The gateway has been deployed through GitHub Actions. New context selection and search changes in this branch still require a new release and live verification.

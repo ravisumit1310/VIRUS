@@ -18,13 +18,21 @@ class _BenAppState extends State<BenApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Ben',
+      title: 'JARVIS / Ben',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF4355B9)),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF08745D),
+          surface: const Color(0xFFF7F8F4),
+        ),
+        scaffoldBackgroundColor: const Color(0xFFF7F8F4),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFFF7F8F4),
+          centerTitle: false,
+        ),
         useMaterial3: true,
       ),
       home: Scaffold(
-        appBar: AppBar(title: const Text('Ben')),
+        appBar: AppBar(title: const Text('JARVIS  /  BEN')),
         body: IndexedStack(
           index: selectedTab,
           children: [
@@ -42,7 +50,7 @@ class _BenAppState extends State<BenApp> {
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.chat_bubble_outline),
-              label: 'Agent',
+              label: 'Assistant',
             ),
             NavigationDestination(
               icon: Icon(Icons.phone_outlined),

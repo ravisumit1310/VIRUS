@@ -41,7 +41,8 @@ try
     Check(maximum == 1, "per-worker concurrency");
     await ProviderChecks.Run(store);
     await VisionChecks.Run();
-    Console.WriteLine("Device registry, model failover, vision contracts, and concurrency checks passed.");
+    ContextChecks.Run();
+    Console.WriteLine("Device registry, model failover, vision contracts, context budget, and concurrency checks passed.");
 }
 finally { File.Delete(dbPath); }
 

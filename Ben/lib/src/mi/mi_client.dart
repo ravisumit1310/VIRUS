@@ -18,7 +18,9 @@ class MiSettings {
   final String conversationId;
 
   bool get canConnect =>
-      baseUrl.isNotEmpty && certificateFingerprint.isNotEmpty;
+      baseUrl.isNotEmpty &&
+      project.isNotEmpty &&
+      certificateFingerprint.isNotEmpty;
 
   factory MiSettings.fromMap(Map<String, dynamic> map) => MiSettings(
     baseUrl: map['baseUrl'] as String? ?? '',
@@ -68,6 +70,9 @@ class MiClient {
         if (conversationId.isNotEmpty) 'conversationId': conversationId,
       });
 
+  Future<Map<String, dynamic>> history(String conversationId) =>
+      _jsonRequest('history', null, id: conversationId);
+
   Future<Map<String, dynamic>> chooseUpload() async =>
       (await _channel.invokeMapMethod<String, dynamic>('chooseUpload')) ?? {};
 
@@ -76,8 +81,14 @@ class MiClient {
     String mime,
     String message,
     String conversationId,
-  ) => _jsonRequest('vision', null, fileBytes: bytes, fileMime: mime,
-      message: message, conversationId: conversationId);
+  ) => _jsonRequest(
+    'vision',
+    null,
+    fileBytes: bytes,
+    fileMime: mime,
+    message: message,
+    conversationId: conversationId,
+  );
 
   Future<Map<String, dynamic>> task(String objective) =>
       _jsonRequest('task', {'objective': objective, 'largeTask': false});
@@ -128,7 +139,8 @@ class MiClient {
         403 => 'This certificate is not approved for the selected project',
         404 => 'The MI route was not found',
         429 => 'MI is busy. Try again shortly',
-        503 => 'MI or its model service is unavailable',
+        503 => 'MI, PostgreSQL, or the model is unavailable',
+        413 => 'Message is too large for the selected model',
         _ => 'MI request failed',
       }, status);
     }

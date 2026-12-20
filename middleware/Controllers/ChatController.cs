@@ -8,7 +8,7 @@ namespace Jarvis.Middleware.Controllers;
 
 [ApiController]
 [Route("api/v1/projects/{project}/chat")]
-public sealed class ChatController(ProviderRouter model, IServiceProvider services, VisionService vision) : ControllerBase
+public sealed class ChatController(ProviderRouter model, IServiceProvider services, VisionService vision, ConversationContextBuilder contextBuilder) : ControllerBase
 {
     private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> Locks = new();
 
@@ -61,14 +61,18 @@ public sealed class ChatController(ProviderRouter model, IServiceProvider servic
         if (!await gate.WaitAsync(0, ct)) return Conflict(new { error = "Conversation is busy" });
         try
         {
-            var conversation = await store.Get(project, id, ct);
-            if (conversation == null) return NotFound();
-            var recent = conversation.Messages.TakeLast(20).ToArray();
-            var answer = await model.Ask(project, message, largeTask, false, ct, recent);
+            var recent = await store.GetRecent(project, id, contextBuilder.RecentLimit, ct);
+            if (recent == null) return NotFound();
+            var older = recent.Count == contextBuilder.RecentLimit && message.Length <= 500
+                ? await store.SearchOlder(project, id, message, recent[0].Sequence, contextBuilder.RetrievalLimit, ct)
+                : [];
+            var promptHistory = contextBuilder.Build(message, largeTask, recent, older);
+            var answer = await model.Ask(project, message, largeTask, false, ct, promptHistory);
             await store.AppendPair(project, id, message, answer.Answer, ct);
             return Ok(new { answer.Answer, answer.Provider, answer.Model, conversationId = id });
         }
         catch (CapacityException) { return StatusCode(429); }
+        catch (ContextBudgetExceededException) { return StatusCode(413, new { error = "Message exceeds the selected model context budget" }); }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or System.Text.Json.JsonException or Npgsql.NpgsqlException)
         { return Problem("Conversation or model unavailable", statusCode: 503); }
         finally { gate.Release(); }
