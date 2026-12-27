@@ -15,7 +15,7 @@ public sealed class TaskEngine(Store store, ProviderRouter model, McpTools tools
             state.Status = "running";
             store.Save(state, "planning");
             JsonElement proposal;
-            try { proposal = Proposal.Parse((await model.Ask(project, Proposal.Prompt(objective, state.Results.TakeLast(2), tools.WebSearchAvailable, model.AgentContextTokens), large, true, ct)).Answer); }
+            try { proposal = await GetProposal(project, objective, state, large, ct); }
             catch (Exception ex) when (ex is ArgumentException or HttpRequestException or JsonException or InvalidOperationException or OperationCanceledException)
             {
                 logger?.LogWarning(ex, "Agent task {TaskId} could not get a model proposal", state.Id);
@@ -23,6 +23,7 @@ public sealed class TaskEngine(Store store, ProviderRouter model, McpTools tools
                 state.Answer = ex switch
                 {
                     CapacityException => "Model rate or concurrency limit reached",
+                    ArgumentException { Message: "Agent task exceeds model context" } => "Agent task is too long for model context",
                     JsonException or ArgumentException => "Invalid model proposal",
                     _ => "Model request failed"
                 };
@@ -89,6 +90,31 @@ public sealed class TaskEngine(Store store, ProviderRouter model, McpTools tools
         state.Answer = "Tool step limit reached";
         store.Save(state, "failed");
         return state;
+    }
+
+    private async Task<JsonElement> GetProposal(string project, string objective, TaskState state, bool large, CancellationToken ct)
+    {
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            var prompt = Proposal.Prompt(objective, state.Results.TakeLast(2), tools.WebSearchAvailable,
+                model.AgentContextTokens, retry: attempt == 2);
+            var raw = (await model.Ask(project, prompt, large, true, ct)).Answer;
+            try
+            {
+                var proposal = Proposal.Parse(raw);
+                if (attempt == 2) logger?.LogInformation("Agent task {TaskId} proposal accepted after retry", state.Id);
+                return proposal;
+            }
+            catch (Exception ex) when (ex is ArgumentException or JsonException)
+            {
+                var shape = Proposal.Inspect(raw);
+                logger?.LogWarning("Agent task {TaskId} proposal rejected on attempt {Attempt}: {Reason}; format={Format}, action={Action}, text={HasText}, name={HasName}, arguments={HasArguments}",
+                    state.Id, attempt, ex is JsonException ? "invalid-json" : ex.Message,
+                    shape.Format, shape.Action, shape.HasText, shape.HasName, shape.HasArguments);
+                if (attempt == 2) throw;
+            }
+        }
+        throw new InvalidOperationException("Proposal retry loop ended unexpectedly");
     }
 
     public async Task<TaskState> Approve(string project, string taskId, string approvalId, string hash, string decision, CancellationToken ct)
