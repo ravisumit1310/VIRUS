@@ -4,10 +4,10 @@ JARVIS can propose two MCP tools in **Agent task** mode:
 
 | Tool | Input | Result |
 | --- | --- | --- |
-| `web.fetch` | One public HTTPS URL | Up to 3,000 characters of page text, source URL, and retrieval time. |
+| `web.fetch` | One public HTTPS URL | Title, source URL, and up to 3,000 characters of page text. Large HTML pages use a 300 KB excerpt and set `truncated: true`. |
 | `web.search` | Query of at most 200 characters | Up to five titles, source URLs, and short snippets from SearXNG. |
 
-The gateway validates the tool name and argument shape. The MCP host accepts only public HTTPS page URLs on port 443 for `web.fetch`. It checks DNS addresses at connection time and blocks loopback, private, link-local, and tailnet addresses. It does not follow redirects, execute scripts, or accept large or non-text pages. Web content is untrusted data in the next Gemma prompt. The existing approval path remains required for write actions.
+The gateway validates the tool name and argument shape. The MCP host accepts only public HTTPS page URLs on port 443 for `web.fetch`. It checks DNS addresses at connection time and blocks loopback, private, link-local, and tailnet addresses. It does not follow redirects or execute scripts. It rejects non-text pages and reads at most 300 KB of a page, even when the page is larger. Web content is untrusted data in the next Gemma prompt. The existing approval path remains required for write actions.
 
 ## Search service requirement
 

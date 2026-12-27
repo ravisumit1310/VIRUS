@@ -48,7 +48,8 @@ public sealed class WebReader
         var target = new Uri(endpoint + separator + "q=" + Uri.EscapeDataString(query.Trim()) + "&format=json&safesearch=1");
         using var response = await searchClient.GetAsync(target, HttpCompletionOption.ResponseHeadersRead, requestToken);
         response.EnsureSuccessStatusCode();
-        using var json = JsonDocument.Parse(await ReadBounded(response, SearchLimit, requestToken));
+        var searchBody = await ReadBounded(response, SearchLimit, requestToken);
+        using var json = JsonDocument.Parse(searchBody.Bytes);
         if (!json.RootElement.TryGetProperty("results", out var rows) || rows.ValueKind != JsonValueKind.Array)
             throw new InvalidOperationException("Search service returned invalid JSON");
         var results = rows.EnumerateArray().Take(8).Select(row => new
@@ -71,10 +72,14 @@ public sealed class WebReader
         var mediaType = response.Content.Headers.ContentType?.MediaType;
         if (mediaType is not ("text/html" or "text/plain" or "application/xhtml+xml"))
             throw new InvalidOperationException("Only HTML and plain text pages are supported");
-        var content = Encoding.UTF8.GetString(await ReadBounded(response, PageLimit, requestToken));
+        var pageBody = await ReadBounded(response, PageLimit, requestToken, truncate: true);
+        var content = Encoding.UTF8.GetString(pageBody.Bytes);
+        var titleMatch = mediaType == "text/plain" ? Match.Empty : Regex.Match(content, @"(?is)<title\b[^>]*>(.*?)</title>");
+        var title = titleMatch.Success ? WebUtility.HtmlDecode(Regex.Replace(titleMatch.Groups[1].Value, @"\s+", " ").Trim()) : "";
+        if (title.Length > 200) title = title[..200];
         var readable = mediaType == "text/plain" ? content : HtmlText(content);
         if (readable.Length > 3_000) readable = readable[..3_000];
-        return JsonSerializer.Serialize(new { url = target.ToString(), text = readable, retrievedAtUtc = DateTimeOffset.UtcNow });
+        return JsonSerializer.Serialize(new { url = target.ToString(), title, text = readable, truncated = pageBody.Truncated, retrievedAtUtc = DateTimeOffset.UtcNow });
     }
 
     public static bool IsPublicUrlSyntax(string? value)
@@ -128,19 +133,24 @@ public sealed class WebReader
         throw new HttpRequestException("No reachable public address");
     }
 
-    private static async Task<byte[]> ReadBounded(HttpResponseMessage response, int limit, CancellationToken ct)
+    private static async Task<(byte[] Bytes, bool Truncated)> ReadBounded(HttpResponseMessage response, int limit, CancellationToken ct, bool truncate = false)
     {
-        if (response.Content.Headers.ContentLength > limit) throw new InvalidOperationException("Web response is too large");
+        if (!truncate && response.Content.Headers.ContentLength > limit) throw new InvalidOperationException("Web response is too large");
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
         using var output = new MemoryStream();
         var buffer = new byte[8192];
         int count;
         while ((count = await stream.ReadAsync(buffer, ct)) > 0)
         {
-            if (output.Length + count > limit) throw new InvalidOperationException("Web response is too large");
+            if (output.Length + count > limit)
+            {
+                if (!truncate) throw new InvalidOperationException("Web response is too large");
+                output.Write(buffer, 0, limit - (int)output.Length);
+                return (output.ToArray(), true);
+            }
             output.Write(buffer, 0, count);
         }
-        return output.ToArray();
+        return (output.ToArray(), false);
     }
 
     private static string Field(JsonElement row, string name, int limit) =>
