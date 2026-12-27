@@ -52,17 +52,29 @@ public sealed class ModelPool
                 {
                     ["model"] = Model,
                     ["messages"] = history == null ? [new ChatTurn("user", message)] : history.Concat([new ChatTurn("user", message)]).ToArray(),
-                    ["stream"] = false
+                    ["stream"] = false,
+                    ["think"] = false,
+                    ["keep_alive"] = -1,
+                    ["options"] = new { temperature = _config.GetValue("JARVIS_MODEL_TEMPERATURE", 0.1), num_ctx = _config.GetValue("JARVIS_MODEL_CONTEXT", 2048) }
                 };
                 if (agent)
                 {
-                    body["format"] = "json";
-                    body["think"] = _config.GetValue("JARVIS_AGENT_THINK", false);
+                    body["tools"] = AgentTools;
                 }
                 using var response = await _http.PostAsJsonAsync($"{worker.Url}/api/chat", body, ct);
                 response.EnsureSuccessStatusCode();
                 using var json = await response.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: ct);
-                return json?.RootElement.GetProperty("message").GetProperty("content").GetString() ?? throw new InvalidOperationException("Empty model response");
+                var reply = json?.RootElement.GetProperty("message") ?? throw new InvalidOperationException("Empty model response");
+                if (agent && reply.TryGetProperty("tool_calls", out var calls) && calls.ValueKind == JsonValueKind.Array && calls.GetArrayLength() > 0)
+                {
+                    if (calls.GetArrayLength() != 1) throw new InvalidOperationException("Expected one tool proposal");
+                    var function = calls[0].GetProperty("function");
+                    var name = function.GetProperty("name").GetString();
+                    var arguments = function.GetProperty("arguments");
+                    if (arguments.ValueKind != JsonValueKind.Object) throw new InvalidOperationException("Invalid tool arguments");
+                    return JsonSerializer.Serialize(new { action = name == "demo.submit" ? "approval" : "tool", name, arguments });
+                }
+                return reply.GetProperty("content").GetString() ?? throw new InvalidOperationException("Empty model response");
             }
             catch (CapacityException) { throw; }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { lastFailure = new HttpRequestException("Model timeout"); }
@@ -79,6 +91,16 @@ public sealed class ModelPool
         }
         throw new InvalidOperationException("No model worker is available or capacity is full", lastFailure);
     }
+
+    private static readonly object[] AgentTools =
+    [
+        Tool("system.health", "Read service health", new { type = "object", properties = new { }, required = Array.Empty<string>() }),
+        Tool("demo.jobs", "Read example job results", new { type = "object", properties = new { }, required = Array.Empty<string>() }),
+        Tool("demo.submit", "Propose a demo submission. This requires user approval before execution", new { type = "object", properties = new { summary = new { type = "string" } }, required = new[] { "summary" } })
+    ];
+
+    private static object Tool(string name, string description, object parameters) =>
+        new { type = "function", function = new { name, description, parameters } };
 
     public object Snapshot() => new
     {

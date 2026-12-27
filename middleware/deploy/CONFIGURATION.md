@@ -27,7 +27,10 @@ ASP.NET Core reads environment variables through its normal configuration provid
 | `JARVIS_MODEL_CONCURRENCY` | In-flight calls per model worker | Default 1; allowed range 1–32. |
 | `JARVIS_PROJECT_CONCURRENCY` | In-flight API requests per project | Default 4; allowed range 1–128. This is one shared limit value for all projects. |
 | `JARVIS_PROJECT_QUEUE` | Waiting API requests per project | Default 8; allowed range 0–1024. |
-| `JARVIS_STT_URL` / `JARVIS_TTS_URL` | Speech service endpoints | The speech services must be deployed separately. |
+| `JARVIS_STT_PROVIDER` | Speech adapter | Set to `ollama` for Gemma transcription; otherwise the existing raw WAV adapter is used. |
+| `JARVIS_STT_URL` / `JARVIS_STT_MODEL` | Transcription endpoint and model | For Gemma, use the private Ollama `/v1/audio/transcriptions` URL and `gemma4:e2b-it-q4_K_M`. |
+| `JARVIS_TTS_URL` | Separate speech synthesis endpoint | Optional; voice chat still returns saved text if TTS is unavailable. |
+| `JARVIS_MODEL_CONTEXT` / `JARVIS_MODEL_TEMPERATURE` | Ollama chat options | Default 2048 tokens and 0.1. Test a larger context before changing it. |
 | `JARVIS_CONVERSATION_DB` | PostgreSQL connection string for chat memory | Required for chat in the new release; keep it in the protected VM environment file. Use `Search Path=conversation`. |
 | `JARVIS_OCR_URL` / `JARVIS_MIRAGE_URL` | Private Lenovo vision endpoints | Configure `/parse` and `/describe` on MI; see `VISION.md`. |
 | `JARVIS_CONTEXT_RECENT_MESSAGES` / `JARVIS_CONTEXT_RETRIEVED_MESSAGES` | Chat context selection | Defaults: 20 recent messages and 3 matching older excerpts. |

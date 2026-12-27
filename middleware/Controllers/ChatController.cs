@@ -2,15 +2,13 @@ using Jarvis.Middleware.Data;
 using Jarvis.Middleware.Models;
 using Jarvis.Middleware.Services;
 using Microsoft.AspNetCore.Mvc;
-using System.Collections.Concurrent;
 
 namespace Jarvis.Middleware.Controllers;
 
 [ApiController]
 [Route("api/v1/projects/{project}/chat")]
-public sealed class ChatController(ProviderRouter model, IServiceProvider services, VisionService vision, ConversationContextBuilder contextBuilder) : ControllerBase
+public sealed class ChatController(ProviderRouter model, IServiceProvider services, VisionService vision, ConversationService conversations) : ControllerBase
 {
-    private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> Locks = new();
 
     [HttpPost]
     public async Task<IActionResult> Post(string project, ChatRequest request, CancellationToken ct)
@@ -52,31 +50,18 @@ public sealed class ChatController(ProviderRouter model, IServiceProvider servic
     private async Task<IActionResult> RunChat(string project, string message, bool largeTask, Guid? conversationId, CancellationToken ct)
     {
         if (!model.Allowed(project, largeTask)) return StatusCode(403);
-        var store = services.GetService<ConversationStore>();
-        if (store is null) return Problem("Conversation storage is not configured", statusCode: 503);
-        Guid id;
-        try { id = conversationId ?? await store.Create(project, ct); }
-        catch (Npgsql.NpgsqlException) { return Problem("Conversation storage unavailable", statusCode: 503); }
-        var gate = Locks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
-        if (!await gate.WaitAsync(0, ct)) return Conflict(new { error = "Conversation is busy" });
         try
         {
-            var recent = await store.GetRecent(project, id, contextBuilder.RecentLimit, ct);
-            if (recent == null) return NotFound();
-            var older = recent.Count == contextBuilder.RecentLimit && message.Length <= 500
-                ? await store.SearchOlder(project, id, message, recent[0].Sequence, contextBuilder.RetrievalLimit, ct)
-                : [];
-            var userName = await store.GetUserName(project, ct);
-            var promptHistory = contextBuilder.Build(message, largeTask, recent, older, userName);
-            var answer = await model.Ask(project, message, largeTask, false, ct, promptHistory);
-            await store.AppendPair(project, id, message, answer.Answer, ct);
-            return Ok(new { answer.Answer, answer.Provider, answer.Model, conversationId = id });
+            var answer = await conversations.Run(project, message, largeTask, conversationId, ct);
+            return Ok(new { answer.Answer, answer.Provider, answer.Model, answer.ConversationId });
         }
+        catch (UnauthorizedAccessException) { return StatusCode(403); }
+        catch (KeyNotFoundException) { return NotFound(); }
+        catch (ConversationBusyException) { return Conflict(new { error = "Conversation is busy" }); }
         catch (CapacityException) { return StatusCode(429); }
         catch (ContextBudgetExceededException) { return StatusCode(413, new { error = "Message exceeds the selected model context budget" }); }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or System.Text.Json.JsonException or Npgsql.NpgsqlException)
         { return Problem("Conversation or model unavailable", statusCode: 503); }
-        finally { gate.Release(); }
     }
 
     private static string? MediaType(byte[] data)
