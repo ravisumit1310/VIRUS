@@ -154,7 +154,7 @@
       <ol class="flow-list">
         <li><div><strong>Receive the task.</strong><span>The Tasks controller creates a task and stores its first event.</span><code class="route">POST /api/v1/projects/{project}/agent/tasks</code></div></li>
         <li><div><strong>Ask the model.</strong><span>The model pool selects an available Ollama worker. Each worker has a request limit. The demo mode returns a fixed response.</span></div></li>
-        <li><div><strong>Check the action.</strong><span>One tool catalog defines names, arguments, and approval rules for the prompt, model call, and validator. The gateway rejects other actions.</span></div></li>
+        <li><div><strong>Check the action.</strong><span>The gateway accepts plain JSON or one JSON code fence from Gemma. One tool catalog defines names, arguments, and approval rules. The gateway rejects other actions.</span></div></li>
         <li><div><strong>Call an allowed tool.</strong><span>The gateway starts the .NET MCP server by stdio. It can read demo data. Web tools read public HTTPS text. Search needs SearXNG on MI.</span></div></li>
         <li><div><strong>Ask again, if needed.</strong><span>The task service sends short excerpts from the last two results. The prompt has a budget for Gemma's configured context. The task stops after five steps.</span></div></li>
         <li><div><strong>Get approval for a write.</strong><span>The API stores the proposed summary and its hash. It waits for a decision tied to that payload.</span><code class="route">POST /api/v1/projects/{project}/approvals/{id}</code></div></li>

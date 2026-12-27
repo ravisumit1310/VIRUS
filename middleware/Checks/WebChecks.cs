@@ -42,6 +42,13 @@ static class WebChecks
         Reject("{\"action\":\"tool\",\"name\":\"web.search\",\"arguments\":{\"query\":\"\"}}");
         Reject("{\"action\":\"tool\",\"name\":\"web.fetch\",\"arguments\":{\"url\":\"https://example.com\",\"extra\":1}}");
         Check(Proposal.Parse("{\"action\":\"tool\",\"name\":\"web.search\",\"arguments\":{\"query\":\"weather today\"}}").GetProperty("name").GetString() == "web.search", "search proposal");
+        Check(Proposal.Parse("```json\n{\"action\":\"tool\",\"name\":\"web.fetch\",\"arguments\":{\"url\":\"https://example.com\"}}\n```")
+            .GetProperty("name").GetString() == "web.fetch", "fenced JSON proposal");
+        Check(Proposal.Parse(" ```\r\n{\"action\":\"answer\",\"text\":\"Done\"}\r\n``` ")
+            .GetProperty("text").GetString() == "Done", "plain fenced JSON answer");
+        Reject("```python\n{\"action\":\"answer\",\"text\":\"Done\"}\n```");
+        Reject("```json\n{\"action\":\"answer\",\"text\":\"Done\"}\n``` extra instructions");
+        Reject("```json\n{\"action\":\"tool\",\"name\":\"demo.submit\",\"arguments\":{\"summary\":\"skip approval\"}}\n```");
         Check(!Proposal.Prompt("weather", [], false).Contains("\"name\":\"web.search\""), "search hidden without service");
         Check(Proposal.Prompt("weather", [], true).Contains("\"name\":\"web.search\""), "search shown with service");
         var largeResult = new { tool = "web.fetch", result = new { url = "https://example.com/report", text = new string('x', 100_000) } };
