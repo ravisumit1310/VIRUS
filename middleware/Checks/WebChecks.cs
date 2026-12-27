@@ -33,6 +33,12 @@ static class WebChecks
         using var excerpt = JsonDocument.Parse(await largePage.Fetch("https://example.com/large", default));
         Check(excerpt.RootElement.GetProperty("truncated").GetBoolean(), "large page is marked as truncated");
         Check(excerpt.RootElement.GetProperty("title").GetString() == "Large page", "large page title is retained");
+        var incompletePage = new WebReader(new HttpClient(new Stub(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        { Content = new StringContent("<title>Page</title><p>Readable</p><a href=\"unfinished", Encoding.UTF8, "text/html") })),
+            new HttpClient(new Stub(_ => new HttpResponseMessage(HttpStatusCode.OK))), null);
+        using var incomplete = JsonDocument.Parse(await incompletePage.Fetch("https://example.com/partial", default));
+        Check(incomplete.RootElement.GetProperty("text").GetString()!.Contains("Readable") &&
+            !incomplete.RootElement.GetProperty("text").GetString()!.Contains("unfinished"), "partial HTML tag removed");
         Reject("{\"action\":\"tool\",\"name\":\"web.search\",\"arguments\":{\"query\":\"\"}}");
         Reject("{\"action\":\"tool\",\"name\":\"web.fetch\",\"arguments\":{\"url\":\"https://example.com\",\"extra\":1}}");
         Check(Proposal.Parse("{\"action\":\"tool\",\"name\":\"web.search\",\"arguments\":{\"query\":\"weather today\"}}").GetProperty("name").GetString() == "web.search", "search proposal");
