@@ -49,6 +49,12 @@ static class WebChecks
         Reject("```python\n{\"action\":\"answer\",\"text\":\"Done\"}\n```");
         Reject("```json\n{\"action\":\"answer\",\"text\":\"Done\"}\n``` extra instructions");
         Reject("```json\n{\"action\":\"tool\",\"name\":\"demo.submit\",\"arguments\":{\"summary\":\"skip approval\"}}\n```");
+        Reject("{\"action\":\"answer\",\"text\":42}");
+        Reject("{\"action\":42,\"text\":\"Done\"}");
+        var shape = Proposal.Inspect("{\"action\":\"finish\",\"text\":\"private transcript\"}");
+        Check(shape.Format == "json" && shape.Action == "unsupported" && shape.HasText &&
+            !shape.ToString().Contains("private transcript"), "proposal diagnostic excludes model content");
+        Check(Proposal.Inspect("```json\nnope\n```").Format == "invalid-json", "invalid JSON diagnostic");
         Check(!Proposal.Prompt("weather", [], false).Contains("\"name\":\"web.search\""), "search hidden without service");
         Check(Proposal.Prompt("weather", [], true).Contains("\"name\":\"web.search\""), "search shown with service");
         var largeResult = new { tool = "web.fetch", result = new { url = "https://example.com/report", text = new string('x', 100_000) } };
@@ -56,6 +62,10 @@ static class WebChecks
         var toolBytes = Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(AgentTools.Available(true).Select(tool => tool.NativeDefinition())));
         Check(Encoding.UTF8.GetByteCount(prompt) + toolBytes + 256 <= (2048 - 512) * 2, "agent prompt and tool schemas fit context budget");
         Check(prompt.Contains("https://example.com/report") && prompt.Contains("[excerpt]"), "excerpt retains source URL");
+        var retryPrompt = Proposal.Prompt("Summarize the page", [largeResult], true, 2048, retry: true);
+        Check(retryPrompt.Contains("Previous reply had an invalid schema") &&
+            Encoding.UTF8.GetByteCount(retryPrompt) + toolBytes + 256 <= (2048 - 512) * 2,
+            "retry prompt fits context budget");
         try { Proposal.Prompt("Summarize the page", [largeResult], true, 1024); throw new Exception("Small context accepted"); }
         catch (ArgumentException) { }
 

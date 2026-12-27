@@ -1,6 +1,7 @@
 using Jarvis.Middleware.Data;
 using Jarvis.Middleware.Services;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -47,6 +48,40 @@ static class ProviderChecks
             }));
             var router = new ProviderRouter(local, factory, config);
             var engine = new TaskEngine(store, router, new McpTools(config));
+            var proposalRequests = 0;
+            var retryLocal = new ModelPool(new HttpClient(new Handler(async request =>
+            {
+                proposalRequests++;
+                var body = await request.Content!.ReadFromJsonAsync<JsonElement>();
+                var prompt = body.GetProperty("messages")[0].GetProperty("content").GetString()!;
+                if (proposalRequests == 2 && !prompt.Contains("Previous reply had an invalid schema"))
+                    throw new Exception("Missing proposal correction on retry");
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { message = new {
+                    content = proposalRequests == 1 ? """{"action":"finish","text":"private transcript"}""" :
+                        """{"action":"answer","text":"Done"}"""
+                } }) };
+            })), config);
+            var proposalLog = new CaptureLogger<TaskEngine>();
+            var retryEngine = new TaskEngine(store, new ProviderRouter(retryLocal, factory, config), new McpTools(config), proposalLog);
+            var recovered = await retryEngine.CreateAndRun("a", "test", default);
+            if (recovered.Status != "completed" || recovered.Answer != "Done" || proposalRequests != 2)
+                throw new Exception("Invalid proposal did not recover after one retry");
+            if (!proposalLog.Lines.Any(line => line.Contains("action=unsupported")) ||
+                !proposalLog.Lines.Any(line => line.Contains("accepted after retry")) ||
+                proposalLog.Lines.Any(line => line.Contains("private transcript")))
+                throw new Exception("Proposal diagnostics were missing or exposed model content");
+            var failedRequests = 0;
+            var invalidLocal = new ModelPool(new HttpClient(new Handler(_ =>
+            {
+                failedRequests++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { message = new {
+                    content = """{"action":"finish","text":"private transcript"}"""
+                } }) });
+            })), config);
+            var invalidEngine = new TaskEngine(store, new ProviderRouter(invalidLocal, factory, config), new McpTools(config));
+            var failed = await invalidEngine.CreateAndRun("a", "test", default);
+            if (failed.Status != "failed" || failed.Answer != "Invalid model proposal" || failedRequests != 2)
+                throw new Exception("Invalid proposal exceeded retry limit");
             var task = await engine.CreateAndRun("a", "test", default);
             if (task.Status != "awaiting_approval" || task.Approval == null) throw new Exception("Missing approval");
             var approval = task.Approval;
@@ -95,5 +130,20 @@ static class ProviderChecks
     sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(handler, false);
+    }
+}
+
+sealed class CaptureLogger<T> : ILogger<T>
+{
+    public List<string> Lines { get; } = [];
+    public IDisposable BeginScope<TState>(TState state) where TState : notnull => NullScope.Instance;
+    public bool IsEnabled(LogLevel logLevel) => true;
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+        Func<TState, Exception?, string> formatter) => Lines.Add(formatter(state, exception));
+
+    private sealed class NullScope : IDisposable
+    {
+        public static readonly NullScope Instance = new();
+        public void Dispose() { }
     }
 }
