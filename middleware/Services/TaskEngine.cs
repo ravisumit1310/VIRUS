@@ -15,8 +15,8 @@ public sealed class TaskEngine(Store store, ProviderRouter model, McpTools tools
             state.Status = "running";
             store.Save(state, "planning");
             JsonElement proposal;
-            try { proposal = Proposal.Parse((await model.Ask(project, Proposal.Prompt(objective, state.Results), large, true, ct)).Answer); }
-            catch (Exception ex) when (ex is ArgumentException or HttpRequestException or JsonException or InvalidOperationException)
+            try { proposal = Proposal.Parse((await model.Ask(project, Proposal.Prompt(objective, state.Results.TakeLast(2), tools.WebSearchAvailable, model.AgentContextTokens), large, true, ct)).Answer); }
+            catch (Exception ex) when (ex is ArgumentException or HttpRequestException or JsonException or InvalidOperationException or OperationCanceledException)
             {
                 state.Status = "failed";
                 state.Answer = ex switch
@@ -37,6 +37,13 @@ public sealed class TaskEngine(Store store, ProviderRouter model, McpTools tools
                 return state;
             }
             var name = proposal.GetProperty("name").GetString()!;
+            if (name == "web.search" && !tools.WebSearchAvailable)
+            {
+                state.Status = "failed";
+                state.Answer = "Web search is not configured on MI";
+                store.Save(state, "failed");
+                return state;
+            }
             if (action == "approval")
             {
                 if (!proposal.GetProperty("arguments").TryGetProperty("summary", out var summary) || summary.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(summary.GetString()) || summary.GetString()!.Length > 2000)
@@ -54,11 +61,14 @@ public sealed class TaskEngine(Store store, ProviderRouter model, McpTools tools
             }
             try
             {
-                var result = await tools.Call(name, [], ct);
+                var definition = AgentTools.Find(name)!;
+                var arguments = definition.Argument is null ? new Dictionary<string, object?>() :
+                    new Dictionary<string, object?> { [definition.Argument] = proposal.GetProperty("arguments").GetProperty(definition.Argument).GetString() };
+                var result = await tools.Call(name, arguments, ct);
                 state.Results.Add(new { tool = name, result });
                 store.Save(state, "tool_completed");
             }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or HttpRequestException)
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or HttpRequestException or JsonException or OperationCanceledException)
             {
                 state.Status = "failed";
                 state.Answer = "Tool call failed";

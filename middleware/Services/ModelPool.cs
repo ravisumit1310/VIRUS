@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using Jarvis.Middleware.Data;
+using Jarvis.Flow;
 
 namespace Jarvis.Middleware.Services;
 
@@ -59,7 +60,8 @@ public sealed class ModelPool
                 };
                 if (agent)
                 {
-                    body["tools"] = AgentTools;
+                    body["tools"] = AgentTools.Available(!string.IsNullOrWhiteSpace(_config["JARVIS_SEARCH_URL"]))
+                        .Select(tool => tool.NativeDefinition()).ToArray();
                 }
                 using var response = await _http.PostAsJsonAsync($"{worker.Url}/api/chat", body, ct);
                 response.EnsureSuccessStatusCode();
@@ -72,7 +74,7 @@ public sealed class ModelPool
                     var name = function.GetProperty("name").GetString();
                     var arguments = function.GetProperty("arguments");
                     if (arguments.ValueKind != JsonValueKind.Object) throw new InvalidOperationException("Invalid tool arguments");
-                    return JsonSerializer.Serialize(new { action = name == "demo.submit" ? "approval" : "tool", name, arguments });
+                    return JsonSerializer.Serialize(new { action = AgentTools.Find(name)?.RequiresApproval == true ? "approval" : "tool", name, arguments });
                 }
                 return reply.GetProperty("content").GetString() ?? throw new InvalidOperationException("Empty model response");
             }
@@ -91,16 +93,6 @@ public sealed class ModelPool
         }
         throw new InvalidOperationException("No model worker is available or capacity is full", lastFailure);
     }
-
-    private static readonly object[] AgentTools =
-    [
-        Tool("system.health", "Read service health", new { type = "object", properties = new { }, required = Array.Empty<string>() }),
-        Tool("demo.jobs", "Read example job results", new { type = "object", properties = new { }, required = Array.Empty<string>() }),
-        Tool("demo.submit", "Propose a demo submission. This requires user approval before execution", new { type = "object", properties = new { summary = new { type = "string" } }, required = new[] { "summary" } })
-    ];
-
-    private static object Tool(string name, string description, object parameters) =>
-        new { type = "function", function = new { name, description, parameters } };
 
     public object Snapshot() => new
     {

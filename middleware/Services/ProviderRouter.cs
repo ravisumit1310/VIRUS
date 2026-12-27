@@ -32,6 +32,7 @@ public sealed class RequestBudget(int rpm)
 
 public sealed class ProviderRouter
 {
+    public int AgentContextTokens { get; }
     private readonly ModelPool local;
     private readonly Dictionary<string, Cloud> providers = new();
     private readonly string largeTask;
@@ -39,6 +40,7 @@ public sealed class ProviderRouter
     public ProviderRouter(ModelPool local, IHttpClientFactory factory, IConfiguration config)
     {
         this.local = local;
+        AgentContextTokens = Math.Max(1024, config.GetValue("JARVIS_MODEL_CONTEXT", 2048));
         largeTask = config["Routes:LargeTask"] ?? "nim";
         foreach (var section in config.GetSection("Providers").GetChildren())
         {
