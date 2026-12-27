@@ -32,6 +32,20 @@ static class WebChecks
         Check(Proposal.Parse("{\"action\":\"tool\",\"name\":\"web.search\",\"arguments\":{\"query\":\"weather today\"}}").GetProperty("name").GetString() == "web.search", "search proposal");
         Check(!Proposal.Prompt("weather", [], false).Contains("\"name\":\"web.search\""), "search hidden without service");
         Check(Proposal.Prompt("weather", [], true).Contains("\"name\":\"web.search\""), "search shown with service");
+        var largeResult = new { tool = "web.fetch", result = new { url = "https://example.com/report", text = new string('x', 100_000) } };
+        var prompt = Proposal.Prompt("Summarize the page", [largeResult], true, 2048);
+        var toolBytes = Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(AgentTools.Available(true).Select(tool => tool.NativeDefinition())));
+        Check(Encoding.UTF8.GetByteCount(prompt) + toolBytes + 256 <= (2048 - 512) * 2, "agent prompt and tool schemas fit context budget");
+        Check(prompt.Contains("https://example.com/report") && prompt.Contains("[excerpt]"), "excerpt retains source URL");
+        try { Proposal.Prompt("Summarize the page", [largeResult], true, 1024); throw new Exception("Small context accepted"); }
+        catch (ArgumentException) { }
+
+        var stalled = new WebReader(new HttpClient(new Stub(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        { Content = new StreamContent(new SlowStream()) { Headers = { ContentType = new("text/plain") } } })),
+            new HttpClient(new Stub(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            { Content = new StreamContent(new SlowStream()) })), "http://127.0.0.1:8080/search", TimeSpan.FromMilliseconds(100));
+        await TimesOut(() => stalled.Fetch("https://example.com/report", default));
+        await TimesOut(() => stalled.Search("weather", default));
     }
 
     private static void Reject(string raw)
@@ -42,8 +56,30 @@ static class WebChecks
 
     private static void Check(bool value, string name) { if (!value) throw new Exception($"Failed: {name}"); }
 
+    private static async Task TimesOut(Func<Task<string>> operation)
+    {
+        try { await operation().WaitAsync(TimeSpan.FromSeconds(2)); throw new Exception("Stalled body was accepted"); }
+        catch (OperationCanceledException) { }
+    }
+
     private sealed class Stub(Func<HttpRequestMessage, HttpResponseMessage> reply) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(reply(request));
+    }
+
+    private sealed class SlowStream : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        { await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken); return 0; }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

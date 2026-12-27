@@ -18,22 +18,27 @@ public sealed class WebReader
         ConnectCallback = ConnectPublic
     }) { Timeout = TimeSpan.FromSeconds(15) };
     private static readonly HttpClient SearchClient = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
-    { Timeout = TimeSpan.FromSeconds(12) };
+    { Timeout = TimeSpan.FromSeconds(15) };
     private readonly HttpClient publicClient;
     private readonly HttpClient searchClient;
     private readonly string? searchUrl;
+    private readonly TimeSpan timeout;
 
     public WebReader() : this(PublicClient, SearchClient, Environment.GetEnvironmentVariable("JARVIS_SEARCH_URL")) { }
 
-    public WebReader(HttpClient publicClient, HttpClient searchClient, string? searchUrl)
+    public WebReader(HttpClient publicClient, HttpClient searchClient, string? searchUrl, TimeSpan? timeout = null)
     {
         this.publicClient = publicClient;
         this.searchClient = searchClient;
         this.searchUrl = searchUrl;
+        this.timeout = timeout ?? TimeSpan.FromSeconds(15);
     }
 
     public async Task<string> Search(string query, CancellationToken ct)
     {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(timeout);
+        var requestToken = deadline.Token;
         if (string.IsNullOrWhiteSpace(query) || query.Length > 200) throw new ArgumentException("Search query must be 1–200 characters");
         if (!Uri.TryCreate(searchUrl, UriKind.Absolute, out var endpoint) ||
             !(endpoint.Scheme == Uri.UriSchemeHttps || endpoint.Scheme == Uri.UriSchemeHttp && endpoint.Host is "localhost" or "127.0.0.1" or "::1") ||
@@ -41,9 +46,9 @@ public sealed class WebReader
             throw new InvalidOperationException("JARVIS_SEARCH_URL must be an HTTPS endpoint or local HTTP endpoint");
         var separator = string.IsNullOrEmpty(endpoint.Query) ? "?" : "&";
         var target = new Uri(endpoint + separator + "q=" + Uri.EscapeDataString(query.Trim()) + "&format=json&safesearch=1");
-        using var response = await searchClient.GetAsync(target, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await searchClient.GetAsync(target, HttpCompletionOption.ResponseHeadersRead, requestToken);
         response.EnsureSuccessStatusCode();
-        using var json = JsonDocument.Parse(await ReadBounded(response, SearchLimit, ct));
+        using var json = JsonDocument.Parse(await ReadBounded(response, SearchLimit, requestToken));
         if (!json.RootElement.TryGetProperty("results", out var rows) || rows.ValueKind != JsonValueKind.Array)
             throw new InvalidOperationException("Search service returned invalid JSON");
         var results = rows.EnumerateArray().Take(8).Select(row => new
@@ -57,13 +62,16 @@ public sealed class WebReader
 
     public async Task<string> Fetch(string url, CancellationToken ct)
     {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(timeout);
+        var requestToken = deadline.Token;
         var target = PublicUrl(url);
-        using var response = await publicClient.GetAsync(target, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await publicClient.GetAsync(target, HttpCompletionOption.ResponseHeadersRead, requestToken);
         response.EnsureSuccessStatusCode();
         var mediaType = response.Content.Headers.ContentType?.MediaType;
         if (mediaType is not ("text/html" or "text/plain" or "application/xhtml+xml"))
             throw new InvalidOperationException("Only HTML and plain text pages are supported");
-        var content = Encoding.UTF8.GetString(await ReadBounded(response, PageLimit, ct));
+        var content = Encoding.UTF8.GetString(await ReadBounded(response, PageLimit, requestToken));
         var readable = mediaType == "text/plain" ? content : HtmlText(content);
         if (readable.Length > 3_000) readable = readable[..3_000];
         return JsonSerializer.Serialize(new { url = target.ToString(), text = readable, retrievedAtUtc = DateTimeOffset.UtcNow });

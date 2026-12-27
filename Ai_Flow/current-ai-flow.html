@@ -154,9 +154,9 @@
       <ol class="flow-list">
         <li><div><strong>Receive the task.</strong><span>The Tasks controller creates a task and stores its first event.</span><code class="route">POST /api/v1/projects/{project}/agent/tasks</code></div></li>
         <li><div><strong>Ask the model.</strong><span>The model pool selects an available Ollama worker. Each worker has a request limit. The demo mode returns a fixed response.</span></div></li>
-        <li><div><strong>Check the action.</strong><span>The contract accepts an answer, an allowed read tool, or a request for approval. It rejects other tool names.</span></div></li>
+        <li><div><strong>Check the action.</strong><span>One tool catalog defines names, arguments, and approval rules for the prompt, model call, and validator. The gateway rejects other actions.</span></div></li>
         <li><div><strong>Call an allowed tool.</strong><span>The gateway starts the .NET MCP server by stdio. It can read demo data. New web tools can search through SearXNG and read public HTTPS text after deployment.</span></div></li>
-        <li><div><strong>Ask again, if needed.</strong><span>The task service gives the tool result to the model. It stops after five steps.</span></div></li>
+        <li><div><strong>Ask again, if needed.</strong><span>The task service sends short excerpts from the last two results. The prompt has a budget for Gemma's configured context. The task stops after five steps.</span></div></li>
         <li><div><strong>Get approval for a write.</strong><span>The API stores the proposed summary and its hash. It waits for a decision tied to that payload.</span><code class="route">POST /api/v1/projects/{project}/approvals/{id}</code></div></li>
         <li><div><strong>Finish the task.</strong><span>The demo submit tool records a simulated receipt. It does not send a job application.</span></div></li>
       </ol>
@@ -167,7 +167,7 @@
         <div class="branch-item"><strong>Text chat</strong><code class="route">POST /api/v1/projects/{project}/chat</code><p>This path sends text to the model pool. It does not run the task or MCP loop.</p></div>
         <div class="branch-item"><strong>Voice task</strong><code class="route">POST /api/v1/projects/{project}/voice</code><p>The speech client sends WAV data to the configured STT service. The task flow then starts. The TTS service can make reply audio.</p></div>
         <div class="branch-item"><strong>Voice chat</strong><code class="route">POST /api/v1/projects/{project}/voice/chat</code><p>Gemma transcribes WAV. MI saves the transcript and reply in the PostgreSQL conversation. TTS is separate and optional.</p></div>
-        <div class="branch-item"><strong>Internet reads</strong><code class="route">web.search · web.fetch</code><p>In Agent task mode, Gemma proposes a read tool. MI validates arguments. The MCP host returns source URLs and bounded page text. Search needs a configured SearXNG service.</p></div>
+        <div class="branch-item"><strong>Internet reads</strong><code class="route">web.search · web.fetch</code><p>In Agent task mode, Gemma proposes a read tool. MI validates arguments. A 15-second deadline covers headers and body. A failed tool marks the task as failed. Search needs a configured SearXNG service.</p></div>
         <div class="branch-item"><strong>Task state</strong><code class="route">GET /api/v1/projects/{project}/agent/tasks/{id}</code><p>Read the saved task. The events route shows its recorded steps.</p></div>
         <div class="branch-item"><strong>Worker health</strong><code class="route">GET /api/v1/projects/{project}/health</code><p>Read the selected model name and the current worker count. This is not a full deployment health check.</p></div>
       </div>

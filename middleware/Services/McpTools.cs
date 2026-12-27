@@ -16,6 +16,7 @@ public sealed class McpTools(IConfiguration config)
         var result = await client.CallToolAsync(name, arguments, cancellationToken: ct);
         if (result.IsError == true) throw new InvalidOperationException("MCP tool failed");
         var text = result.Content.OfType<TextContentBlock>().FirstOrDefault()?.Text ?? throw new InvalidOperationException("MCP tool returned no text");
-        return JsonSerializer.Deserialize<JsonElement>(text);
+        try { return JsonSerializer.Deserialize<JsonElement>(text); }
+        catch (JsonException ex) { throw new InvalidOperationException("MCP tool returned invalid JSON", ex); }
     }
 }
