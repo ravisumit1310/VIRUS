@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace Jarvis.Middleware.Services;
 
-public sealed class TaskEngine(Store store, ProviderRouter model, McpTools tools)
+public sealed class TaskEngine(Store store, ProviderRouter model, McpTools tools, ILogger<TaskEngine>? logger = null)
 {
     public async Task<TaskState> CreateAndRun(string project, string objective, CancellationToken ct, bool large = false)
     {
@@ -18,6 +18,7 @@ public sealed class TaskEngine(Store store, ProviderRouter model, McpTools tools
             try { proposal = Proposal.Parse((await model.Ask(project, Proposal.Prompt(objective, state.Results.TakeLast(2), tools.WebSearchAvailable, model.AgentContextTokens), large, true, ct)).Answer); }
             catch (Exception ex) when (ex is ArgumentException or HttpRequestException or JsonException or InvalidOperationException or OperationCanceledException)
             {
+                logger?.LogWarning(ex, "Agent task {TaskId} could not get a model proposal", state.Id);
                 state.Status = "failed";
                 state.Answer = ex switch
                 {
@@ -70,8 +71,16 @@ public sealed class TaskEngine(Store store, ProviderRouter model, McpTools tools
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or HttpRequestException or JsonException or OperationCanceledException)
             {
+                logger?.LogWarning(ex, "Agent task {TaskId} tool {Tool} failed", state.Id, name);
                 state.Status = "failed";
-                state.Answer = "Tool call failed";
+                state.Answer = ex is McpToolException toolError ? toolError.Code switch
+                {
+                    "WEB_HTTP_403" => "This website denied JARVIS access (HTTP 403).",
+                    "WEB_TIMEOUT" => "The website did not respond within the time limit.",
+                    "WEB_INVALID_URL" => "The website URL is not allowed.",
+                    "WEB_UNSUPPORTED_RESPONSE" => "The website returned an unsupported response.",
+                    _ => $"Tool {toolError.Tool} failed ({toolError.Code}). Check MI logs."
+                } : "Tool call failed. Check MI logs.";
                 store.Save(state, "failed");
                 return state;
             }

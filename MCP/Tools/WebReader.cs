@@ -24,6 +24,11 @@ public sealed class WebReader
     private readonly string? searchUrl;
     private readonly TimeSpan timeout;
 
+    static WebReader()
+    {
+        PublicClient.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; JarvisReader/1.0)");
+    }
+
     public WebReader() : this(PublicClient, SearchClient, Environment.GetEnvironmentVariable("JARVIS_SEARCH_URL")) { }
 
     public WebReader(HttpClient publicClient, HttpClient searchClient, string? searchUrl, TimeSpan? timeout = null)
@@ -160,6 +165,8 @@ public sealed class WebReader
     private static string HtmlText(string html)
     {
         html = Regex.Replace(html, @"(?is)<(script|style|noscript|svg)\b[^>]*>.*?</\1>", " ");
+        html = Regex.Replace(html, @"(?is)<(script|style|noscript|svg)\b[^>]*>.*$", " ");
+        if (html.LastIndexOf('<') > html.LastIndexOf('>')) html = html[..html.LastIndexOf('<')];
         html = Regex.Replace(html, @"(?s)<!--.*?-->|<[^>]+>", " ");
         return Regex.Replace(WebUtility.HtmlDecode(html), @"\s+", " ").Trim();
     }

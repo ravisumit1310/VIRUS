@@ -63,6 +63,12 @@ static class ProviderChecks
                 var done = await engine.Approve("a", pending.Id, grant.Id, grant.Hash, "approve", default);
                 if (done.Status != "completed" || done.Receipt == null) throw new Exception("Approved demo failed");
                 await Reject(() => engine.Approve("a", pending.Id, grant.Id, grant.Hash, "approve", default));
+                try
+                {
+                    await new McpTools(config).Call("web.fetch", new Dictionary<string, object?> { ["url"] = "http://example.com" }, default);
+                    throw new Exception("Invalid web URL was accepted");
+                }
+                catch (McpToolException ex) when (ex.Code == "WEB_INVALID_URL") { }
             }
             await Reject(() => router.Ask("b", "test", true, false, default));
             if (calls != 0 || (await router.Ask("a", "test", true, false, default)).Answer != "ok")

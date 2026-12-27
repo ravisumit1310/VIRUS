@@ -9,6 +9,8 @@ JARVIS can propose two MCP tools in **Agent task** mode:
 
 The gateway validates the tool name and argument shape. The MCP host accepts only public HTTPS page URLs on port 443 for `web.fetch`. It checks DNS addresses at connection time and blocks loopback, private, link-local, and tailnet addresses. It does not follow redirects or execute scripts. It rejects non-text pages and reads at most 300 KB of a page, even when the page is larger. Web content is untrusted data in the next Gemma prompt. The existing approval path remains required for write actions.
 
+Some sites reject requests without a User-Agent. The reader identifies itself as `JarvisReader` in its User-Agent. A site can still deny automated access. The MCP tool returns a short error code such as `WEB_HTTP_403`; MI logs the tool name and code and shows a clear task error. Inspect MI logs with `sudo journalctl -u jarvis-gateway@staging -n 100 --no-pager`. Do not treat a site's HTTP 403 as a gateway connection failure.
+
 ## Search service requirement
 
 `web.search` needs a SearXNG instance reachable **from MI**, preferably bound only to `127.0.0.1`. Enable `json` in SearXNG's `search.formats`; many public instances disable it. Its supported API is `GET /search?q=...&format=json`. See the [SearXNG search API](https://docs.searxng.org/dev/search_api) and [search formats setting](https://docs.searxng.org/admin/settings/settings_search.html).

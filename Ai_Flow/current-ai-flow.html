@@ -167,7 +167,7 @@
         <div class="branch-item"><strong>Text chat</strong><code class="route">POST /api/v1/projects/{project}/chat</code><p>This path sends text to the model pool. It does not run the task or MCP loop.</p></div>
         <div class="branch-item"><strong>Voice task</strong><code class="route">POST /api/v1/projects/{project}/voice</code><p>The speech client sends WAV data to the configured STT service. The task flow then starts. The TTS service can make reply audio.</p></div>
         <div class="branch-item"><strong>Voice chat</strong><code class="route">POST /api/v1/projects/{project}/voice/chat</code><p>Gemma transcribes WAV. MI saves the transcript and reply in the PostgreSQL conversation. TTS is separate and optional.</p></div>
-        <div class="branch-item"><strong>Internet reads</strong><code class="route">web.search · web.fetch</code><p>In Agent task mode, Gemma proposes a read tool. MI validates arguments. A 15-second deadline covers headers and body. Large HTML pages return a 300 KB excerpt with a truncation flag. A failed tool marks the task as failed. Search needs a configured SearXNG service.</p></div>
+        <div class="branch-item"><strong>Internet reads</strong><code class="route">web.search · web.fetch</code><p>In Agent task mode, Gemma proposes a read tool. MI validates arguments. A 15-second deadline covers headers and body. Large HTML pages return a 300 KB excerpt with a truncation flag. MI logs failed tool calls and shows safe error codes. Search needs a configured SearXNG service.</p></div>
         <div class="branch-item"><strong>Task state</strong><code class="route">GET /api/v1/projects/{project}/agent/tasks/{id}</code><p>Read the saved task. The events route shows its recorded steps.</p></div>
         <div class="branch-item"><strong>Worker health</strong><code class="route">GET /api/v1/projects/{project}/health</code><p>Read the selected model name and the current worker count. This is not a full deployment health check.</p></div>
       </div>
@@ -178,10 +178,10 @@
     <h2 id="status-title">Build status</h2>
     <div class="status-grid">
       <article class="card"><span class="tag built">Deployed on MI</span><h3>Chat and voice</h3><ul><li>Project device checks and HTTPS client certificates</li><li>Gemma chat and WAV transcription</li><li>PostgreSQL conversation history</li><li>Agent task approval and demo MCP tools</li></ul></article>
-      <article class="card"><span class="tag configured">Update pending</span><h3>Internet reads</h3><ul><li>Native proposals for web.search and web.fetch</li><li>Bounded HTTPS page reads with private-address checks</li><li>Search requires a SearXNG JSON endpoint</li><li>Deploy and test on MI before using in Ben</li></ul></article>
+      <article class="card"><span class="tag built">Deployed on MI</span><h3>Internet reads</h3><ul><li>Native proposals for web.search and web.fetch</li><li>Bounded HTTPS page reads with private-address checks</li><li>Search requires a SearXNG JSON endpoint</li><li>MI logs tool failures and shows safe error codes</li></ul></article>
       <article class="card"><span class="tag planned">Later integrations</span><h3>More tools</h3><ul><li>Live Gmail, calendar, and remote build status</li><li>Owner-controlled write actions</li><li>Personal profile and rolling summaries</li><li>Production backup and capacity proof</li></ul></article>
     </div>
-    <p class="note">Web fetch is deployed on MI; the large-page excerpt fix needs the next deployment. Search needs JARVIS_SEARCH_URL. A normal Chat turn does not call MCP tools.</p>
+    <p class="note">Web fetch is deployed on MI. Search needs JARVIS_SEARCH_URL. A normal Chat turn does not call MCP tools.</p>
   </section>
 
   <footer>
