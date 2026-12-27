@@ -27,6 +27,12 @@ static class WebChecks
         using var page = JsonDocument.Parse(await reader.Fetch("https://example.com/report", default));
         var text = page.RootElement.GetProperty("text").GetString()!;
         Check(text.Contains("Useful text") && !text.Contains("ignore me"), "HTML text extraction");
+        var largePage = new WebReader(new HttpClient(new Stub(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        { Content = new StringContent("<title>Large page</title><p>Useful text</p>" + new string('x', 350_000), Encoding.UTF8, "text/html") })),
+            new HttpClient(new Stub(_ => new HttpResponseMessage(HttpStatusCode.OK))), null);
+        using var excerpt = JsonDocument.Parse(await largePage.Fetch("https://example.com/large", default));
+        Check(excerpt.RootElement.GetProperty("truncated").GetBoolean(), "large page is marked as truncated");
+        Check(excerpt.RootElement.GetProperty("title").GetString() == "Large page", "large page title is retained");
         Reject("{\"action\":\"tool\",\"name\":\"web.search\",\"arguments\":{\"query\":\"\"}}");
         Reject("{\"action\":\"tool\",\"name\":\"web.fetch\",\"arguments\":{\"url\":\"https://example.com\",\"extra\":1}}");
         Check(Proposal.Parse("{\"action\":\"tool\",\"name\":\"web.search\",\"arguments\":{\"query\":\"weather today\"}}").GetProperty("name").GetString() == "web.search", "search proposal");
