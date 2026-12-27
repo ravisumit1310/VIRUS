@@ -58,6 +58,10 @@ internal object MiTransport {
             "vision" -> "chat/vision"
             "task" -> "agent/tasks"
             "voice" -> "voice"
+            "voiceChat" -> {
+                if (!conversationId.isNullOrEmpty()) require(Regex("[0-9a-fA-F-]{36}").matches(conversationId)) { "Invalid conversation ID" }
+                "voice/chat" + if (conversationId.isNullOrEmpty()) "" else "?conversationId=$conversationId"
+            }
             "approve" -> {
                 require(id != null && Regex("[0-9a-fA-F-]{36}").matches(id)) { "Invalid approval ID" }
                 "approvals/$id"

@@ -29,7 +29,7 @@ static class ProviderChecks
             var local = new ModelPool(new HttpClient(new Handler(async request =>
             {
                 var body = await request.Content!.ReadFromJsonAsync<JsonElement>();
-                if (body.GetProperty("format").GetString() != "json" || request.Headers.Authorization != null)
+                if (body.GetProperty("tools").GetArrayLength() != 3 || request.Headers.Authorization != null)
                     throw new Exception("Unexpected local request");
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { message = new {
                     content = """{"action":"approval","name":"demo.submit","arguments":{"summary":"Staging check"}}"""

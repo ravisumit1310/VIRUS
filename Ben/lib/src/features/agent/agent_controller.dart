@@ -201,12 +201,17 @@ class AgentController extends ChangeNotifier {
     notifyListeners();
     try {
       final wav = await client.stopRecording();
-      final reply = await client.voice(wav);
-      entries.add(
-        ChatEntry(true, reply['transcript']?.toString() ?? '[Voice task]'),
-      );
-      if (reply['task'] is Map) {
-        _showTask((reply['task'] as Map).cast<String, dynamic>());
+      final reply = taskMode
+          ? await client.voice(wav)
+          : await client.voiceChat(wav, conversationId);
+      entries.add(ChatEntry(true, reply['transcript']?.toString() ?? '[Voice]'));
+      if (taskMode) {
+        if (reply['task'] is Map) {
+          _showTask((reply['task'] as Map).cast<String, dynamic>());
+        }
+      } else {
+        await _remember(reply);
+        entries.add(ChatEntry(false, reply['answer']?.toString() ?? 'MI returned no answer'));
       }
       final audio = reply['audioBase64'] as String?;
       if (audio != null && audio.isNotEmpty) {

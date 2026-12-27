@@ -39,10 +39,25 @@ try
     })), Config("http://single:11434"));
     await Task.WhenAll(serialized.Chat("one", CancellationToken.None), serialized.Chat("two", CancellationToken.None));
     Check(maximum == 1, "per-worker concurrency");
+    var nativeTools = new ModelPool(new HttpClient(new Handler(async request =>
+    {
+        using var payload = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+        Check(payload.RootElement.GetProperty("tools").GetArrayLength() == 3, "native tool definitions");
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"message\":{\"content\":\"\",\"tool_calls\":[{\"function\":{\"name\":\"demo.submit\",\"arguments\":{\"summary\":\"draft\"}}}]}}", Encoding.UTF8, "application/json") };
+    })), Config("http://single:11434"));
+    var nativeProposal = Jarvis.Flow.Proposal.Parse(await nativeTools.Chat("draft", CancellationToken.None, agent: true));
+    Check(nativeProposal.GetProperty("action").GetString() == "approval", "native write proposal requires approval");
+    try
+    {
+        Jarvis.Flow.Proposal.Parse("{\"action\":\"tool\",\"name\":\"system.shell\",\"arguments\":{}}");
+        throw new Exception("Unauthorized tool was accepted");
+    }
+    catch (ArgumentException) { }
     await ProviderChecks.Run(store);
     await VisionChecks.Run();
+    await SpeechChecks.Run();
     ContextChecks.Run();
-    Console.WriteLine("Device registry, model failover, vision contracts, context budget, and concurrency checks passed.");
+    Console.WriteLine("Device registry, model failover, vision and speech contracts, context budget, and concurrency checks passed.");
 }
 finally { File.Delete(dbPath); }
 
