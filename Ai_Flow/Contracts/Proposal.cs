@@ -8,7 +8,7 @@ public static class Proposal
     public static string Prompt(string objective, IEnumerable<object> results, bool webSearchAvailable = false, int contextTokens = 2048)
     {
         var prefix =
-        "You are JARVIS. Return exactly one JSON object with one action: " +
+        "You are JARVIS. Return exactly one JSON object with one action. Do not use Markdown fences: " +
         string.Join(", ", AgentTools.Available(webSearchAvailable).Select(tool => JsonSerializer.Serialize(new
         {
             action = tool.RequiresApproval ? "approval" : "tool", name = tool.Name,
@@ -39,7 +39,7 @@ public static class Proposal
 
     public static JsonElement Parse(string raw)
     {
-        using var document = JsonDocument.Parse(raw);
+        using var document = JsonDocument.Parse(UnwrapJsonFence(raw));
         var value = document.RootElement;
         if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty("action", out var action))
             throw new ArgumentException("Invalid model action");
@@ -56,4 +56,16 @@ public static class Proposal
         throw new ArgumentException("Tool is not allowed");
     }
 
+    private static string UnwrapJsonFence(string raw)
+    {
+        raw = raw.Trim();
+        if (!raw.StartsWith("```", StringComparison.Ordinal)) return raw;
+        var newline = raw.IndexOf('\n');
+        if (newline < 0 || !raw.EndsWith("```", StringComparison.Ordinal))
+            throw new ArgumentException("Invalid JSON fence");
+        var language = raw[3..newline].Trim();
+        if (language.Length > 0 && !language.Equals("json", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Invalid JSON fence");
+        return raw[(newline + 1)..^3].Trim();
+    }
 }
