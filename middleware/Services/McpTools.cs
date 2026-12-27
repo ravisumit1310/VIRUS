@@ -6,6 +6,8 @@ namespace Jarvis.Middleware.Services;
 
 public sealed class McpTools(IConfiguration config)
 {
+    public bool WebSearchAvailable => !string.IsNullOrWhiteSpace(config["JARVIS_SEARCH_URL"]);
+
     public async Task<JsonElement> Call(string name, Dictionary<string, object?> arguments, CancellationToken ct)
     {
         var dll = config["JARVIS_MCP_DLL"] ?? throw new InvalidOperationException("JARVIS_MCP_DLL is required");

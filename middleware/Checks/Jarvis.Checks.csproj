@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Jarvis.Middleware.csproj" />
+    <Compile Include="../../MCP/Tools/WebReader.cs" Link="WebReader.cs" />
   </ItemGroup>
 </Project>

@@ -3,5 +3,5 @@ using Microsoft.Extensions.Hosting;
 using ModelContextProtocol.Server;
 
 var builder = Host.CreateEmptyApplicationBuilder(settings: null);
-builder.Services.AddMcpServer().WithStdioServerTransport().WithTools<DemoTools>();
+builder.Services.AddMcpServer().WithStdioServerTransport().WithTools<DemoTools>().WithTools<WebTools>();
 await builder.Build().RunAsync();

@@ -15,7 +15,7 @@ public sealed class TaskEngine(Store store, ProviderRouter model, McpTools tools
             state.Status = "running";
             store.Save(state, "planning");
             JsonElement proposal;
-            try { proposal = Proposal.Parse((await model.Ask(project, Proposal.Prompt(objective, state.Results), large, true, ct)).Answer); }
+            try { proposal = Proposal.Parse((await model.Ask(project, Proposal.Prompt(objective, state.Results.TakeLast(2), tools.WebSearchAvailable), large, true, ct)).Answer); }
             catch (Exception ex) when (ex is ArgumentException or HttpRequestException or JsonException or InvalidOperationException)
             {
                 state.Status = "failed";
@@ -37,6 +37,13 @@ public sealed class TaskEngine(Store store, ProviderRouter model, McpTools tools
                 return state;
             }
             var name = proposal.GetProperty("name").GetString()!;
+            if (name == "web.search" && !tools.WebSearchAvailable)
+            {
+                state.Status = "failed";
+                state.Answer = "Web search is not configured on MI";
+                store.Save(state, "failed");
+                return state;
+            }
             if (action == "approval")
             {
                 if (!proposal.GetProperty("arguments").TryGetProperty("summary", out var summary) || summary.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(summary.GetString()) || summary.GetString()!.Length > 2000)
@@ -54,7 +61,13 @@ public sealed class TaskEngine(Store store, ProviderRouter model, McpTools tools
             }
             try
             {
-                var result = await tools.Call(name, [], ct);
+                var arguments = name switch
+                {
+                    "web.search" => new Dictionary<string, object?> { ["query"] = proposal.GetProperty("arguments").GetProperty("query").GetString() },
+                    "web.fetch" => new Dictionary<string, object?> { ["url"] = proposal.GetProperty("arguments").GetProperty("url").GetString() },
+                    _ => new Dictionary<string, object?>()
+                };
+                var result = await tools.Call(name, arguments, ct);
                 state.Results.Add(new { tool = name, result });
                 store.Save(state, "tool_completed");
             }

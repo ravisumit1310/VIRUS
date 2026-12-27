@@ -103,13 +103,13 @@
 <body>
 <main class="shell">
   <header>
-    <p class="eyebrow">JARVIS / implementation map / 30 November 2026</p>
+    <p class="eyebrow">JARVIS / implementation map / December 2026</p>
     <h1>Current AI flow</h1>
     <p class="lede">Follow a request from an approved device to the model, the MCP tools, and the answer. Each status shows what the local code does today.</p>
     <div class="meta" aria-label="Document notes">
       <span class="pill">.NET 10 API</span>
       <span class="pill">Gemma 4 is the selected model</span>
-      <span class="pill">NIM helps with development only</span>
+      <span class="pill">NIM is an approved cloud route</span>
       <span class="pill">STE-style plain language</span>
     </div>
   </header>
@@ -136,7 +136,7 @@
         <span class="number">03 / Agent</span>
         <h3>Choose an action</h3>
         <p>The task service asks Gemma 4 for one action. It checks the action before it calls a tool.</p>
-        <span class="tag configured">Model needs a worker</span>
+        <span class="tag built">Gemma worker deployed</span>
       </article>
       <article class="step">
         <span class="number">04 / Result</span>
@@ -145,7 +145,7 @@
         <span class="tag built">Local path built</span>
       </article>
     </div>
-    <div class="rule"><strong>The device rule</strong>Each project permits one approved certificate at a time. The VM administrator approves or revokes it with a local command. A request for a project without approval is denied.</div>
+    <div class="rule"><strong>The device rule</strong>Each project permits approved certificates. The VM administrator approves or revokes them with a local command. A request without approval is denied.</div>
   </section>
 
   <section class="section two-col" aria-label="Detailed flow">
@@ -155,7 +155,7 @@
         <li><div><strong>Receive the task.</strong><span>The Tasks controller creates a task and stores its first event.</span><code class="route">POST /api/v1/projects/{project}/agent/tasks</code></div></li>
         <li><div><strong>Ask the model.</strong><span>The model pool selects an available Ollama worker. Each worker has a request limit. The demo mode returns a fixed response.</span></div></li>
         <li><div><strong>Check the action.</strong><span>The contract accepts an answer, an allowed read tool, or a request for approval. It rejects other tool names.</span></div></li>
-        <li><div><strong>Call an allowed tool.</strong><span>The gateway starts the .NET MCP server by stdio. The demo server can report health or sample jobs.</span></div></li>
+        <li><div><strong>Call an allowed tool.</strong><span>The gateway starts the .NET MCP server by stdio. It can read demo data. New web tools can search through SearXNG and read public HTTPS text after deployment.</span></div></li>
         <li><div><strong>Ask again, if needed.</strong><span>The task service gives the tool result to the model. It stops after five steps.</span></div></li>
         <li><div><strong>Get approval for a write.</strong><span>The API stores the proposed summary and its hash. It waits for a decision tied to that payload.</span><code class="route">POST /api/v1/projects/{project}/approvals/{id}</code></div></li>
         <li><div><strong>Finish the task.</strong><span>The demo submit tool records a simulated receipt. It does not send a job application.</span></div></li>
@@ -166,6 +166,8 @@
       <div class="branch">
         <div class="branch-item"><strong>Text chat</strong><code class="route">POST /api/v1/projects/{project}/chat</code><p>This path sends text to the model pool. It does not run the task or MCP loop.</p></div>
         <div class="branch-item"><strong>Voice task</strong><code class="route">POST /api/v1/projects/{project}/voice</code><p>The speech client sends WAV data to the configured STT service. The task flow then starts. The TTS service can make reply audio.</p></div>
+        <div class="branch-item"><strong>Voice chat</strong><code class="route">POST /api/v1/projects/{project}/voice/chat</code><p>Gemma transcribes WAV. MI saves the transcript and reply in the PostgreSQL conversation. TTS is separate and optional.</p></div>
+        <div class="branch-item"><strong>Internet reads</strong><code class="route">web.search · web.fetch</code><p>In Agent task mode, Gemma proposes a read tool. MI validates arguments. The MCP host returns source URLs and bounded page text. Search needs a configured SearXNG service.</p></div>
         <div class="branch-item"><strong>Task state</strong><code class="route">GET /api/v1/projects/{project}/agent/tasks/{id}</code><p>Read the saved task. The events route shows its recorded steps.</p></div>
         <div class="branch-item"><strong>Worker health</strong><code class="route">GET /api/v1/projects/{project}/health</code><p>Read the selected model name and the current worker count. This is not a full deployment health check.</p></div>
       </div>
@@ -175,16 +177,16 @@
   <section class="section" aria-labelledby="status-title">
     <h2 id="status-title">Build status</h2>
     <div class="status-grid">
-      <article class="card"><span class="tag built">Implemented locally</span><h3>Control and demo flow</h3><ul><li>Project device check and HTTPS client certificates</li><li>Project request limit and model worker selection</li><li>Task state, events, approvals, and demo MCP tools</li><li>Controllers for text, voice, tasks, and health</li></ul></article>
-      <article class="card"><span class="tag configured">Needs configuration or proof</span><h3>Real model and speech</h3><ul><li>Connect and benchmark a Gemma 4 Ollama worker</li><li>Connect an STT endpoint that accepts WAV</li><li>Expose the installed Supertonic TTS through a REST API</li><li>Run the full path on the VM and physical server</li></ul></article>
-      <article class="card"><span class="tag planned">Not in the current flow</span><h3>Later integrations</h3><ul><li>Move local SQLite data to VM PostgreSQL</li><li>Add live Gmail, job search, and external submission tools</li><li>Add a client app, RAG, and durable conversation context</li><li>Set up production services and measured capacity limits</li></ul></article>
+      <article class="card"><span class="tag built">Deployed on MI</span><h3>Chat and voice</h3><ul><li>Project device checks and HTTPS client certificates</li><li>Gemma chat and WAV transcription</li><li>PostgreSQL conversation history</li><li>Agent task approval and demo MCP tools</li></ul></article>
+      <article class="card"><span class="tag configured">Implemented locally</span><h3>Internet reads</h3><ul><li>Native proposals for web.search and web.fetch</li><li>Bounded HTTPS page reads with private-address checks</li><li>Search requires a SearXNG JSON endpoint</li><li>Deploy and test on MI before using in Ben</li></ul></article>
+      <article class="card"><span class="tag planned">Later integrations</span><h3>More tools</h3><ul><li>Live Gmail, calendar, and remote build status</li><li>Owner-controlled write actions</li><li>Personal profile and rolling summaries</li><li>Production backup and capacity proof</li></ul></article>
     </div>
-    <p class="note">The status describes inspected local code. It is not a claim that the VM deployment is complete. The NIM APIs are for code development; the runtime does not call them.</p>
+    <p class="note">The web tools are in a feature branch. A normal Chat turn does not call MCP. Agent task mode can propose the tools after they are deployed and configured.</p>
   </section>
 
   <footer>
     <p>Language note: This page uses short, direct technical sentences in the spirit of <a href="https://www.asd-ste100.org/about.html">ASD-STE100</a>. “About 70%” is a style target from the request, not a measured compliance score.</p>
-    <p>Source: the current <a href="../middleware/README.md">middleware guide</a>, API controllers, task service, model pool, and MCP demo tools.</p>
+    <p>Source: the <a href="../middleware/README.md">middleware guide</a>, API controllers, task service, model pool, and MCP tools.</p>
   </footer>
 </main>
 </body>

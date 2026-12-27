@@ -42,11 +42,20 @@ try
     var nativeTools = new ModelPool(new HttpClient(new Handler(async request =>
     {
         using var payload = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
-        Check(payload.RootElement.GetProperty("tools").GetArrayLength() == 3, "native tool definitions");
+        Check(payload.RootElement.GetProperty("tools").GetArrayLength() == 4, "native tool definitions");
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"message\":{\"content\":\"\",\"tool_calls\":[{\"function\":{\"name\":\"demo.submit\",\"arguments\":{\"summary\":\"draft\"}}}]}}", Encoding.UTF8, "application/json") };
     })), Config("http://single:11434"));
     var nativeProposal = Jarvis.Flow.Proposal.Parse(await nativeTools.Chat("draft", CancellationToken.None, agent: true));
     Check(nativeProposal.GetProperty("action").GetString() == "approval", "native write proposal requires approval");
+    var searchConfig = Config("http://single:11434");
+    searchConfig["JARVIS_SEARCH_URL"] = "http://127.0.0.1:8080/search";
+    var searchModel = new ModelPool(new HttpClient(new Handler(async request =>
+    {
+        using var payload = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+        Check(payload.RootElement.GetProperty("tools").GetArrayLength() == 5, "search tool advertised when configured");
+        return GoodResponse();
+    })), searchConfig);
+    await searchModel.Chat("search", CancellationToken.None, agent: true);
     try
     {
         Jarvis.Flow.Proposal.Parse("{\"action\":\"tool\",\"name\":\"system.shell\",\"arguments\":{}}");
@@ -56,8 +65,9 @@ try
     await ProviderChecks.Run(store);
     await VisionChecks.Run();
     await SpeechChecks.Run();
+    await WebChecks.Run();
     ContextChecks.Run();
-    Console.WriteLine("Device registry, model failover, vision and speech contracts, context budget, and concurrency checks passed.");
+    Console.WriteLine("Device registry, model failover, vision, speech, web read contracts, context budget, and concurrency checks passed.");
 }
 finally { File.Delete(dbPath); }
 
