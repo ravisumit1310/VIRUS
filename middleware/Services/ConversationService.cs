@@ -3,10 +3,11 @@ using Jarvis.Middleware.Data;
 
 namespace Jarvis.Middleware.Services;
 
-public sealed record ConversationReply(string Answer, string Provider, string Model, Guid ConversationId);
+public sealed record ConversationReply(string Answer, string Provider, string Model, Guid ConversationId, string Title);
 
 /// <summary>One conversation path shared by typed, visual, and transcribed turns.</summary>
-public sealed class ConversationService(ProviderRouter model, IServiceProvider services, ConversationContextBuilder contextBuilder)
+public sealed class ConversationService(ProviderRouter model, IServiceProvider services,
+    ConversationContextBuilder contextBuilder, ConversationCompactor compactor, ILogger<ConversationService> logger)
 {
     private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> Locks = new();
 
@@ -21,14 +22,24 @@ public sealed class ConversationService(ProviderRouter model, IServiceProvider s
         {
             var recent = await store.GetRecent(project, id, contextBuilder.RecentLimit, ct)
                 ?? throw new KeyNotFoundException("Conversation not found");
+            var summary = await store.GetSummary(project, id, ct);
             var older = recent.Count == contextBuilder.RecentLimit && message.Length <= 500
                 ? await store.SearchOlder(project, id, message, recent[0].Sequence, contextBuilder.RetrievalLimit, ct)
                 : [];
             var userName = await store.GetUserName(project, ct);
-            var promptHistory = contextBuilder.Build(message, largeTask, recent, older, userName);
+            var promptHistory = contextBuilder.Build(message, largeTask, recent, older, userName, summary?.Text);
             var answer = await model.Ask(project, message, largeTask, false, ct, promptHistory);
-            await store.AppendPair(project, id, message, answer.Answer, ct);
-            return new(answer.Answer, answer.Provider, answer.Model, id);
+            var title = await store.AppendPair(project, id, message, answer.Answer, ct);
+            // The user's answer is saved before the optional summary call.
+            if (recent.Count == contextBuilder.RecentLimit)
+            {
+                try { await compactor.Compact(store, project, id, recent[0].Sequence, summary, ct); }
+                catch (Exception ex) when (!ct.IsCancellationRequested && ex is not OutOfMemoryException)
+                {
+                    logger.LogWarning("Conversation {ConversationId} compaction skipped after {Reason}", id, ex.GetType().Name);
+                }
+            }
+            return new(answer.Answer, answer.Provider, answer.Model, id, title);
         }
         finally { gate.Release(); }
     }

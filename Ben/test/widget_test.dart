@@ -78,6 +78,55 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('lists named chats and resumes one', (tester) async {
+    var savedId = '';
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'loadSettings') {
+            return {
+              'baseUrl': 'https://mi.example:5187',
+              'project': 'ben',
+              'serverPin': '',
+              'certificateFingerprint': 'approved',
+              'conversationId': savedId,
+            };
+          }
+          if (call.method == 'saveConversationId') {
+            savedId = call.arguments['id'] as String;
+            return null;
+          }
+          if (call.method == 'request') {
+            final kind = call.arguments['kind'];
+            if (kind == 'chats') {
+              return {
+                'status': 200,
+                'body':
+                    '{"conversations":[{"id":"d1849c05-dedc-4371-b51a-95f72129e978","title":"Trip planning"}]}',
+              };
+            }
+            if (kind == 'history') {
+              return {
+                'status': 200,
+                'body':
+                    '{"title":"Trip planning","messages":[{"role":"user","content":"Plan a trip"}]}',
+              };
+            }
+          }
+          return null;
+        });
+    await tester.pumpWidget(const BenApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Conversation options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chats'));
+    await tester.pumpAndSettle();
+    expect(find.text('Trip planning'), findsOneWidget);
+    await tester.tap(find.text('Trip planning'));
+    await tester.pumpAndSettle();
+    expect(find.text('Plan a trip'), findsOneWidget);
+    expect(find.text('Trip planning'), findsOneWidget);
+  });
+
   testWidgets('loads a saved conversation on launch', (tester) async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {

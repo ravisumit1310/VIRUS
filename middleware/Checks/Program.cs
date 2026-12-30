@@ -67,6 +67,8 @@ try
     await SpeechChecks.Run();
     await WebChecks.Run();
     ContextChecks.Run();
+    if (Environment.GetEnvironmentVariable("JARVIS_TEST_POSTGRES_URL") is { Length: > 0 } testDatabase)
+        await ConversationStoreChecks.Run(testDatabase);
     Console.WriteLine("Device registry, model failover, vision, speech, web read contracts, context budget, and concurrency checks passed.");
 }
 finally { File.Delete(dbPath); }

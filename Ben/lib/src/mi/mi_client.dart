@@ -73,6 +73,11 @@ class MiClient {
   Future<Map<String, dynamic>> history(String conversationId) =>
       _jsonRequest('history', null, id: conversationId);
 
+  Future<Map<String, dynamic>> chats() => _jsonRequest('chats', null);
+
+  Future<Map<String, dynamic>> renameChat(String id, String title) =>
+      _jsonRequest('renameChat', {'title': title}, id: id);
+
   Future<Map<String, dynamic>> chooseUpload() async =>
       (await _channel.invokeMapMethod<String, dynamic>('chooseUpload')) ?? {};
 
@@ -107,8 +112,15 @@ class MiClient {
   Future<Map<String, dynamic>> voice(Uint8List wav) =>
       _jsonRequest('voice', null, audio: wav);
 
-  Future<Map<String, dynamic>> voiceChat(Uint8List wav, String conversationId) =>
-      _jsonRequest('voiceChat', null, audio: wav, conversationId: conversationId);
+  Future<Map<String, dynamic>> voiceChat(
+    Uint8List wav,
+    String conversationId,
+  ) => _jsonRequest(
+    'voiceChat',
+    null,
+    audio: wav,
+    conversationId: conversationId,
+  );
 
   Future<Map<String, dynamic>> checkConnection() =>
       _jsonRequest('health', null);
@@ -142,9 +154,10 @@ class MiClient {
         403 => 'This certificate is not approved for the selected project',
         404 => 'The MI route was not found',
         429 => 'MI is busy. Try again shortly',
-        503 => kind == 'voice' || kind == 'voiceChat'
-            ? 'Speech-to-text service is unavailable on MI'
-            : 'MI, PostgreSQL, or the model is unavailable',
+        503 =>
+          kind == 'voice' || kind == 'voiceChat'
+              ? 'Speech-to-text service is unavailable on MI'
+              : 'MI, PostgreSQL, or the model is unavailable',
         413 => 'Message is too large for the selected model',
         _ => 'MI request failed',
       }, status);

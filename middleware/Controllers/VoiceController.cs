@@ -31,7 +31,7 @@ public sealed class VoiceController(Speech speech, TaskEngine engine, Conversati
         byte[]? spoken = null;
         try { spoken = await speech.Synthesize(answer.Answer, ct); }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException) { /* The saved text reply still succeeds. */ }
-        return Ok(new { transcript, answer.Answer, answer.Provider, answer.Model, answer.ConversationId,
+        return Ok(new { transcript, answer.Answer, answer.Provider, answer.Model, answer.ConversationId, answer.Title,
             audioBase64 = spoken is null ? null : Convert.ToBase64String(spoken) });
     }
 
