@@ -11,6 +11,17 @@ class ChatEntry {
   final String text;
 }
 
+class ChatSession {
+  const ChatSession({required this.id, required this.title});
+  final String id;
+  final String title;
+
+  factory ChatSession.fromMap(Map<String, dynamic> map) => ChatSession(
+    id: map['id']?.toString() ?? '',
+    title: map['title']?.toString() ?? 'New chat',
+  );
+}
+
 class AgentController extends ChangeNotifier {
   AgentController(this.client);
 
@@ -21,6 +32,7 @@ class AgentController extends ChangeNotifier {
   bool busy = false;
   bool recording = false;
   bool taskMode = false;
+  String chatTitle = 'New chat';
 
   bool get ready => settings?.canConnect ?? false;
   String get conversationId => settings?.conversationId ?? '';
@@ -33,6 +45,7 @@ class AgentController extends ChangeNotifier {
     } else {
       entries.clear();
       pendingTask = null;
+      chatTitle = 'New chat';
       notifyListeners();
     }
   }
@@ -41,6 +54,7 @@ class AgentController extends ChangeNotifier {
     if (conversationId.isEmpty) return;
     final history = await client.history(conversationId);
     final rows = history['messages'];
+    chatTitle = history['title']?.toString() ?? 'Saved chat';
     if (rows is! List) {
       throw const MiApiException('MI returned invalid history');
     }
@@ -62,6 +76,7 @@ class AgentController extends ChangeNotifier {
     settings = await client.loadSettings();
     entries.clear();
     pendingTask = null;
+    chatTitle = 'New chat';
     notifyListeners();
   }
 
@@ -75,6 +90,7 @@ class AgentController extends ChangeNotifier {
     if (rows is! List) {
       throw const MiApiException('MI returned invalid history');
     }
+    chatTitle = history['title']?.toString() ?? 'Saved chat';
     await client.saveConversationId(clean);
     settings = await client.loadSettings();
     entries
@@ -87,6 +103,28 @@ class AgentController extends ChangeNotifier {
           ),
         ),
       );
+    notifyListeners();
+  }
+
+  Future<List<ChatSession>> listChats() async {
+    final response = await client.chats();
+    final rows = response['conversations'];
+    if (rows is! List) {
+      throw const MiApiException('MI returned invalid chat list');
+    }
+    return rows
+        .whereType<Map>()
+        .map((row) => ChatSession.fromMap(row.cast<String, dynamic>()))
+        .toList();
+  }
+
+  Future<void> renameChat(String title) async {
+    final clean = title.trim();
+    if (conversationId.isEmpty || clean.isEmpty || clean.length > 80) {
+      throw const MiApiException('Enter a chat name of 1 to 80 characters');
+    }
+    final response = await client.renameChat(conversationId, clean);
+    chatTitle = response['title']?.toString() ?? clean;
     notifyListeners();
   }
 
@@ -204,14 +242,21 @@ class AgentController extends ChangeNotifier {
       final reply = taskMode
           ? await client.voice(wav)
           : await client.voiceChat(wav, conversationId);
-      entries.add(ChatEntry(true, reply['transcript']?.toString() ?? '[Voice]'));
+      entries.add(
+        ChatEntry(true, reply['transcript']?.toString() ?? '[Voice]'),
+      );
       if (taskMode) {
         if (reply['task'] is Map) {
           _showTask((reply['task'] as Map).cast<String, dynamic>());
         }
       } else {
         await _remember(reply);
-        entries.add(ChatEntry(false, reply['answer']?.toString() ?? 'MI returned no answer'));
+        entries.add(
+          ChatEntry(
+            false,
+            reply['answer']?.toString() ?? 'MI returned no answer',
+          ),
+        );
       }
       final audio = reply['audioBase64'] as String?;
       if (audio != null && audio.isNotEmpty) {
@@ -229,6 +274,7 @@ class AgentController extends ChangeNotifier {
     if (id == null || id.isEmpty) return;
     await client.saveConversationId(id);
     settings = await client.loadSettings();
+    chatTitle = reply['title']?.toString() ?? chatTitle;
   }
 
   void _showTask(Map<String, dynamic> task) {

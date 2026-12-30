@@ -60,31 +60,79 @@ class _AgentScreenState extends State<AgentScreen> {
     await _run(() => controller.send(text));
   }
 
-  Future<void> _resume() async {
-    final field = TextEditingController();
-    final id = await showDialog<String>(
+  Future<void> _browseChats() async {
+    final sessions = await controller.listChats();
+    if (!mounted) return;
+    final selected = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Resume conversation'),
-        content: TextField(
-          controller: field,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Conversation ID'),
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Chats'),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 360,
+          child: sessions.isEmpty
+              ? const Center(child: Text('No saved chats yet'))
+              : ListView.builder(
+                  itemCount: sessions.length,
+                  itemBuilder: (context, index) {
+                    final session = sessions[index];
+                    return ListTile(
+                      title: Text(
+                        session.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      leading: const Icon(Icons.chat_bubble_outline),
+                      onTap: () => Navigator.pop(dialogContext, session.id),
+                    );
+                  },
+                ),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, field.text),
-            child: const Text('Load'),
+            onPressed: () => Navigator.pop(dialogContext, 'new'),
+            child: const Text('New chat'),
+          ),
+        ],
+      ),
+    );
+    if (selected == 'new') {
+      await controller.newConversation();
+    } else if (selected != null) {
+      await controller.resume(selected);
+    }
+  }
+
+  Future<void> _renameChat() async {
+    final field = TextEditingController(text: controller.chatTitle);
+    final title = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rename chat'),
+        content: TextField(
+          controller: field,
+          autofocus: true,
+          maxLength: 80,
+          decoration: const InputDecoration(labelText: 'Chat name'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, field.text),
+            child: const Text('Save'),
           ),
         ],
       ),
     );
     field.dispose();
-    if (id != null && mounted) await _run(() => controller.resume(id));
+    if (title != null) await controller.renameChat(title);
   }
 
   @override
@@ -103,9 +151,11 @@ class _AgentScreenState extends State<AgentScreen> {
           children: [
             AgentHeader(
               conversationId: controller.conversationId,
+              chatTitle: controller.chatTitle,
               ready: controller.ready,
               onNew: () => _run(controller.newConversation),
-              onResume: _resume,
+              onBrowse: () => _run(_browseChats),
+              onRename: () => _run(_renameChat),
             ),
             if (!controller.ready)
               MaterialBanner(

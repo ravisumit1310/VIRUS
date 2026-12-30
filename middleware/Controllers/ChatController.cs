@@ -53,7 +53,7 @@ public sealed class ChatController(ProviderRouter model, IServiceProvider servic
         try
         {
             var answer = await conversations.Run(project, message, largeTask, conversationId, ct);
-            return Ok(new { answer.Answer, answer.Provider, answer.Model, answer.ConversationId });
+            return Ok(new { answer.Answer, answer.Provider, answer.Model, answer.ConversationId, answer.Title });
         }
         catch (UnauthorizedAccessException) { return StatusCode(403); }
         catch (KeyNotFoundException) { return NotFound(); }
@@ -78,5 +78,23 @@ public sealed class ChatController(ProviderRouter model, IServiceProvider servic
         var store = services.GetService<ConversationStore>();
         if (store == null) return Problem("Conversation storage is not configured", statusCode: 503);
         return await store.Get(project, id, ct) is { } conversation ? Ok(conversation) : NotFound();
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> List(string project, CancellationToken ct)
+    {
+        var store = services.GetService<ConversationStore>();
+        return store is null ? Problem("Conversation storage is not configured", statusCode: 503)
+            : Ok(new { conversations = await store.List(project, ct) });
+    }
+
+    [HttpPost("{id:guid}/title")]
+    public async Task<IActionResult> Rename(string project, Guid id, RenameConversationRequest request, CancellationToken ct)
+    {
+        var title = string.Join(' ', (request.Title ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (title.Length is < 1 or > 80 || title.Any(char.IsControl)) return BadRequest("Title must be 1 to 80 characters");
+        var store = services.GetService<ConversationStore>();
+        if (store is null) return Problem("Conversation storage is not configured", statusCode: 503);
+        return await store.Rename(project, id, title, ct) ? Ok(new { title }) : NotFound();
     }
 }

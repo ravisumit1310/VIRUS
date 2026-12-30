@@ -1,6 +1,7 @@
 namespace Jarvis.Middleware.Models;
 
 public sealed record ChatRequest(string Message, bool LargeTask = false, Guid? ConversationId = null);
+public sealed record RenameConversationRequest(string Title);
 public sealed class VisionChatRequest
 {
     public IFormFile? File { get; set; }

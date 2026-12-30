@@ -8,15 +8,19 @@ class AgentHeader extends StatelessWidget {
   const AgentHeader({
     super.key,
     required this.conversationId,
+    required this.chatTitle,
     required this.ready,
     required this.onNew,
-    required this.onResume,
+    required this.onBrowse,
+    required this.onRename,
   });
 
   final String conversationId;
+  final String chatTitle;
   final bool ready;
   final VoidCallback onNew;
-  final VoidCallback onResume;
+  final VoidCallback onBrowse;
+  final VoidCallback onRename;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -30,10 +34,7 @@ class AgentHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('JARVIS', style: Theme.of(context).textTheme.titleMedium),
-              Text(
-                conversationId.isEmpty ? 'New chat' : 'Saved chat',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              Text(chatTitle, style: Theme.of(context).textTheme.bodySmall),
             ],
           ),
         ),
@@ -43,8 +44,10 @@ class AgentHeader extends StatelessWidget {
           onSelected: (value) {
             if (value == 'new') {
               onNew();
-            } else if (value == 'resume') {
-              onResume();
+            } else if (value == 'browse') {
+              onBrowse();
+            } else if (value == 'rename') {
+              onRename();
             } else if (value == 'copy') {
               Clipboard.setData(ClipboardData(text: conversationId));
               ScaffoldMessenger.of(context).showSnackBar(
@@ -54,7 +57,9 @@ class AgentHeader extends StatelessWidget {
           },
           itemBuilder: (_) => [
             const PopupMenuItem(value: 'new', child: Text('New conversation')),
-            const PopupMenuItem(value: 'resume', child: Text('Resume by ID')),
+            const PopupMenuItem(value: 'browse', child: Text('Chats')),
+            if (conversationId.isNotEmpty)
+              const PopupMenuItem(value: 'rename', child: Text('Rename chat')),
             if (conversationId.isNotEmpty)
               const PopupMenuItem(
                 value: 'copy',

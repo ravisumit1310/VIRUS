@@ -52,14 +52,14 @@ The current release APK uses Flutter's default debug signing key. It is for priv
 - `android/app/src/main/kotlin/dev/sumit/ben/MainActivity.kt`: Android certificate, picker, microphone, and audio platform bridge.
 - `android/app/src/main/kotlin/dev/sumit/ben/MiTransport.kt`: mTLS HTTP requests to MI.
 
-The Flutter UI does not hold model or database credentials. MI owns the conversation transcript in PostgreSQL. Ben keeps the active conversation ID and can reload or resume it with the same project.
+The Flutter UI does not hold model or database credentials. MI owns the full conversation transcript, chat titles, and rolling summaries in PostgreSQL. Ben keeps the active conversation ID for API calls. People select chats by title in the Chats menu and can rename them.
 
 ## Current behavior
 
 Assistant replies render Markdown, including emphasis, lists, and code blocks. Replies can be selected or copied with the copy button. The chat screen uses a compact composer and shows the latest message at the bottom.
 
 
-- **Chat:** sends text to `/chat`. Ben stores the returned conversation ID, loads saved history on reopen, and can resume a CLI conversation ID for the same project.
+- **Chat:** sends text to `/chat`. Ben stores the returned conversation ID and reloads history on reopen. MI gives the chat a short name from its first user message. The Chats menu lists recent chats by name, and Rename chat changes the name. MI keeps the full transcript and summarizes older turns for the model prompt when needed.
 - **Photo or document:** tap the attachment icon in Chat, choose a PNG, JPEG, or PDF up to 10 MB, and optionally enter a question. Ben sends the file through the same mTLS connection to `/chat/vision`. MI runs private OCRia and Mirage analysis, then asks Gemma. Take a camera photo first, then choose it from the picker. Android uploads the bytes as multipart data; the original file is not saved in PostgreSQL. This route is available after MI's conversation database and vision endpoints are configured and deployed.
 - **Agent task:** runs the existing task endpoint and shows an approval card when MI requests one.
 - **Voice task:** records up to 30 seconds of WAV audio and calls `/voice`; this MI route currently runs an agent task, even for a simple question. Speech playback works when MI returns audio. This route does not add a voice chat turn to the PostgreSQL conversation. MI needs configured STT for transcription and optional TTS for spoken replies.

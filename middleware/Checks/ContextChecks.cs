@@ -40,6 +40,24 @@ static class ContextChecks
         var followUpCost = ConversationContextBuilder.Estimate("Can you tell me this in short?") + 32 +
             followUp.Sum(t => ConversationContextBuilder.Estimate(t.Content) + 12);
         Check(followUpCost <= 384, "follow-up within budget");
+        var oldSummary = "The user is Sumit and asked for a C# pyramid. The answer used nested loops.";
+        var withSummary = new ConversationContextBuilder(new ConfigurationBuilder().Build()).Build(
+            "Please shorten it", false, [new StoredTurn(100, "assistant", "Recent reply")], [],
+            summary: oldSummary);
+        Check(withSummary.Any(t => t.Content.Contains("The user is Sumit")), "older summary reaches model");
+        Check(withSummary.Any(t => t.Content == "Recent reply"), "summary does not replace recent reply");
+        var summaryCost = ConversationContextBuilder.Estimate("Please shorten it") + 32 +
+            withSummary.Sum(t => ConversationContextBuilder.Estimate(t.Content) + 12);
+        Check(summaryCost <= 1536, "summary stays within local context budget");
+        Check(ConversationTitle.FromMessage("  Plan   a  trip\nPrivate details") == "Plan a trip", "chat title from first line");
+        Check(ConversationTitle.FromMessage(new string('x', 100)).Length == 64, "long title bounded");
+        var compactionPrompt = ConversationCompactor.Prompt(oldSummary,
+            Enumerable.Range(1, 8).Select(i => new StoredTurn(i, "user", new string('x', 1000))).ToArray());
+        Check(compactionPrompt.Length < 2500 && compactionPrompt.Contains("Previous summary"), "compaction input bounded");
+        var hindiPrompt = ConversationCompactor.Prompt(new string('अ', 1000),
+            Enumerable.Range(1, 8).Select(i => new StoredTurn(i, "user", new string('ह', 1000))).ToArray());
+        Check(System.Text.Encoding.UTF8.GetByteCount(hindiPrompt) < 2600, "multibyte compaction input bounded");
+        Check(ConversationCompactor.Normalize("  Important   fact  ") == "Important fact", "summary normalized");
         var retry = builder.Build("Please shorten the C# pyramid answer above.", false,
             [new StoredTurn(20, "user", "Print a pyramid in C#."),
              new StoredTurn(21, "assistant", longAnswer),
